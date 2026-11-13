@@ -113,7 +113,7 @@ export const DIFFICULTY = {
   expectation: (y) => 1 + 0.3 * y, // how much people mind blackouts
   severity: (y) => 1 + 0.5 * y, // disaster strength
   eventGap: (y) => Math.max(2, 8 - 1.4 * y), // average days between disasters
-  townGrowth: (y) => 0.009 * (1 + 0.6 * y), // size added per town per day
+  townGrowth: (y) => 0.013 * (1 + 0.3 * y + 0.08 * y * y), // size added per town per day
   gasDrift: (y) => 1 + 0.06 * y,
 };
 

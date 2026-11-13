@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kilowatt Valley</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div class="brand"><span class="bulb-logo" aria-hidden="true"></span>Kilowatt Valley</div>
+      <div class="chip" id="dateChip" data-tip="Year · Season · Day · Time. Each season lasts 10 days and each year 4 seasons.">
+        <canvas id="seasonIcon" width="44" height="44"></canvas><span id="dateText">Year 1 · Spring</span>
+      </div>
+      <div class="chip" id="weatherChip" data-tip="Current weather. Clouds dim solar; wind powers turbines.">
+        <canvas id="weatherIcon" width="88" height="44"></canvas><span id="weatherText"></span>
+      </div>
+      <div class="chip money" id="moneyChip" data-tip="Coins. Towns pay 1 coin per MWh delivered. You pay fuel, upkeep, and anything you build. Fall too far into debt and the bank takes over.">
+        <span class="coin"></span><span id="moneyText">0</span><small id="incomeText"></small>
+      </div>
+      <div class="chip happy" id="happyChip" data-tip="Happiness. Blackouts make it drop fast, and smoke makes it sink slowly. A steady supply brings it back up. At zero, you're voted out.">
+        <span class="face" id="happyFace"></span>
+        <div class="meter"><div id="happyBar"></div></div><span id="happyText">75</span><small id="happyTrend"></small>
+      </div>
+      <div class="chip" id="scoreChip" data-tip="Score: 1 point per 10 MWh delivered, 25 per day survived, and a bonus for very reliable supply."><b>★</b><span id="scoreText">0</span></div>
+      <div class="spacer"></div>
+      <div class="speed" role="group" aria-label="Game speed">
+        <button id="btnPause" data-tip="Pause / resume (Space)" aria-label="Pause">❚❚</button>
+        <button data-speed="1" data-tip="Normal speed (hotkey: F cycles speeds)" aria-label="Speed 1x">▶</button>
+        <button data-speed="2" data-tip="Fast" aria-label="Speed 2x">▶▶</button>
+        <button data-speed="4" data-tip="Very fast" aria-label="Speed 4x">▶▶▶</button>
+      </div>
+      <button class="iconbtn" id="btnHelp" data-tip="How to play">?</button>
+      <button class="iconbtn" id="btnMenu" data-tip="Menu: save, export, import, settings">☰</button>
+    </header>
+
+    <aside id="buildPanel">
+      <h2>Build</h2>
+      <div id="buildList"></div>
+      <p class="hint">Pick a building, then click a tile. Right-click or Esc to cancel. Keys 1–7 work too.</p>
+    </aside>
+
+    <main id="center">
+      <div id="mapWrap">
+        <canvas id="map"></canvas>
+        <div id="inspector" class="card hidden"></div>
+        <div id="placeTip" class="hidden"></div>
+        <div id="pausedBadge" class="hidden">Paused</div>
+        <div id="coach" class="hidden">
+          <div class="watt" aria-hidden="true"></div>
+          <div class="bubble"><p id="coachText"></p><div class="row"><button id="coachNext">Got it</button><button id="coachMute" class="ghost">Hide tips</button></div></div>
+        </div>
+      </div>
+      <section id="chartCard" class="card">
+        <div class="chart-head">
+          <h3>Supply &amp; demand <small>· last 3 days</small></h3>
+          <div id="legend"></div>
+        </div>
+        <div id="chartBox"><canvas id="chart"></canvas></div>
+      </section>
+    </main>
+
+    <aside id="sidePanel">
+      <section class="card" id="statusCard">
+        <h3>Right now</h3>
+        <div class="bignums">
+          <div data-tip="How much power the towns want this hour."><small>Demand</small><b id="nowDemand">0</b><small>MW</small></div>
+          <div data-tip="How much power you are delivering this hour."><small>Supplied</small><b id="nowSupply">0</b><small>MW</small></div>
+        </div>
+        <div id="nowFlags"></div>
+        <div class="rows" id="statusRows"></div>
+        <label class="switch" data-tip="When on, you can buy up to 20% of demand from the neighbors during shortages, at a steep price (about 2.4 coins per MWh, more in later years). A safety net, not a strategy.">
+          <input type="checkbox" id="importToggle"><span class="slider"></span><span>Emergency imports</span>
+        </label>
+      </section>
+      <section class="card" id="outlookCard">
+        <h3 data-tip="Expected peak demand in each upcoming season, compared with the capacity you can count on at the evening peak (solar counts as zero and wind as 20%). Plants under construction are included.">Outlook <small>peak vs reliable capacity</small></h3>
+        <div id="outlook"></div>
+      </section>
+      <section class="card" id="forecastCard">
+        <h3>Forecast</h3>
+        <div id="forecast"></div>
+      </section>
+      <section class="card grow" id="newsCard">
+        <h3>Valley news</h3>
+        <ul id="news"></ul>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Modals -->
+  <div id="modalLayer" class="hidden">
+    <div class="modal card" id="modal"></div>
+  </div>
+  <div id="tooltip" class="hidden"></div>
+  <div id="toast" class="hidden"></div>
+  <input type="file" id="importFile" accept=".json,application/json" hidden>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

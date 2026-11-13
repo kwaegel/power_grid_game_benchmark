@@ -139,7 +139,7 @@ export function newGame(seed = (Math.random() * 2 ** 31) | 0) {
   }
   const [cx, cy] = spots.length ? pick(s, spots) : findAnyFree(s);
   s.plants.push(makePlant(s, 'coal', cx, cy, 'on'));
-  s.plants[0].out = 20;
+  s.plants[0].out = 30;
   addLog(s, `Welcome to the valley! ${s.towns.map((t) => t.name).join(' and ')} are counting on you.`, 'good');
   // run one silent hour so the UI has numbers to show
   simulateHour(s);
@@ -174,12 +174,20 @@ export function seasonalMult(doyFloat) {
   return a + (b - a) * e;
 }
 function dailyCurve(season) { return season === 1 ? DAILY.summer : season === 3 ? DAILY.winter : DAILY.normal; }
+// Daily shape blended between neighbouring seasons so there is no jump at season boundaries.
+export function curveAt(doyFloat, hod) {
+  const pos = (doyFloat - DAYS_PER_SEASON / 2) / DAYS_PER_SEASON;
+  const i = Math.floor(pos), f = pos - i;
+  const e = f * f * (3 - 2 * f);
+  const a = dailyCurve(((i % 4) + 4) % 4)[hod], b = dailyCurve((((i + 1) % 4) + 4) % 4)[hod];
+  return a + (b - a) * e;
+}
 export function townBase(s) { return s.towns.reduce((a, t) => a + t.size, 0) * MW_PER_TOWN_SIZE; }
 
 export function computeDemand(s, m, hour = s.hour) {
   const t = timeOf(hour);
   const doyF = t.doy + t.hod / 24;
-  return townBase(s) * seasonalMult(doyF) * dailyCurve(t.season)[t.hod] * s.demandNoise * m.demandMult;
+  return townBase(s) * seasonalMult(doyF) * curveAt(doyF, t.hod) * s.demandNoise * m.demandMult;
 }
 
 // Estimated peak demand `daysAhead` days from now, ignoring disasters. Used by the Outlook panel and bots.
@@ -189,8 +197,9 @@ export function estimatePeak(s, daysAhead) {
   const growth = DIFFICULTY.townGrowth(y) * daysAhead * s.towns.length;
   const base = (townBase(s) / MW_PER_TOWN_SIZE + growth) * MW_PER_TOWN_SIZE;
   const fut = timeOf(s.hour + daysAhead * 24);
-  const curve = dailyCurve(fut.season);
-  return base * seasonalMult(fut.doy + 0.5) * Math.max(...curve);
+  let peak = 0;
+  for (let h = 0; h < 24; h++) peak = Math.max(peak, seasonalMult(fut.doy + 0.5) * curveAt(fut.doy + h / 24, h));
+  return base * peak;
 }
 
 // ---------- weather & renewables ----------
@@ -385,7 +394,7 @@ function dailyUpdate(s, t) {
     }
     // new villages appear as the valley grows
     if (rand(s) < Math.min(0.9, 0.4 + 0.12 * y)) {
-      const town = placeTown(s, 1, true) || placeTown(s, 1, false);
+      const town = placeTown(s, 0.5, true) || placeTown(s, 0.5, false);
       if (town) addLog(s, `A new village, ${town.name}, has popped up!`, 'info');
     }
   }
@@ -563,7 +572,7 @@ function simulateHour(s) {
   const served = D > 0 ? delivered / D : 1;
   const smog = D > 0 ? (r.src.coal * PLANTS.coal.smog + r.src.gas * PLANTS.gas.smog) / D : 0;
   let dh = 0;
-  if (served < 0.995) dh -= (1 - served) * 30 * DIFFICULTY.expectation(y);
+  if (served < 0.995) dh -= Math.min(3, (1 - served) * 16 * DIFFICULTY.expectation(y));
   else dh += 0.1;
   dh -= smog * 0.06 * DIFFICULTY.eco(y);
   // coal right next to a town is extra unpopular
