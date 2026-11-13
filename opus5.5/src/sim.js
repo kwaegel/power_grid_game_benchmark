@@ -497,6 +497,12 @@ function dispatch(s, D, m, t) {
     if (s.flags.importOn && residual > 0) { imported = Math.min(residual, D * IMPORT_MW_FRACTION); residual -= imported; }
   } else {
     let surplus = -residual; residual = 0;
+    // let batteries soak up spare (cheap) baseload headroom too, not just renewable surplus
+    const room = byType('battery').reduce((acc, p) => acc + Math.min(capOf(p) * healthFactor(p), (energyOf(p) - p.charge) / PLANTS.battery.eff), 0) - surplus;
+    if (room > 0) {
+      let want = room;
+      for (const x of thermal) { const add = Math.min(want, x.hi - x.p.out); x.p.out += add; want -= add; surplus += add; }
+    }
     for (const p of byType('battery')) {
       const def = PLANTS.battery;
       const take = Math.min(surplus, capOf(p) * healthFactor(p), (energyOf(p) - p.charge) / def.eff);

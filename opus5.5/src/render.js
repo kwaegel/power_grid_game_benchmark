@@ -108,6 +108,18 @@ export class MapRenderer {
       ctx.fillStyle = darkIds.has(town.id) ? 'rgba(90,80,110,0.25)' : 'rgba(255,248,235,0.55)'; ctx.fill();
       drawTown(ctx, town, c.x, c.y, ts, { lit: dark > 0.3, dark: darkIds.has(town.id), t: now });
     }
+    // pulsing "no power" badges on dark towns
+    for (const town of s.towns) {
+      if (!darkIds.has(town.id)) continue;
+      const c = this.tileCenter(town.x, town.y);
+      const bx = c.x + ts * 0.3, by = c.y - ts * 0.3, br = ts * (0.2 + 0.025 * Math.sin(now / 150));
+      ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI * 2); ctx.fillStyle = '#ec7c7c'; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke();
+      ctx.beginPath(); // little lightning bolt
+      ctx.moveTo(bx + br * 0.15, by - br * 0.6); ctx.lineTo(bx - br * 0.35, by + br * 0.1); ctx.lineTo(bx, by + br * 0.1);
+      ctx.lineTo(bx - br * 0.15, by + br * 0.6); ctx.lineTo(bx + br * 0.35, by - br * 0.1); ctx.lineTo(bx, by - br * 0.1); ctx.closePath();
+      ctx.fillStyle = '#fff'; ctx.fill();
+    }
 
     // plants
     for (const p of s.plants) {
