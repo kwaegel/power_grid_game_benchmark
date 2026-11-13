@@ -1,0 +1,15 @@
+{
+  "name": "kilowatt-valley",
+  "version": "1.0.0",
+  "description": "A cozy browser game about keeping a little valley's lights on.",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "balance": "node tests/balance.js",
+    "e2e": "node tests/e2e.js"
+  },
+  "devDependencies": {
+    "playwright-core": "1.65.0"
+  }
+}
