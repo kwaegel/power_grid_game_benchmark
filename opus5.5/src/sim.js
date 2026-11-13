@@ -230,10 +230,10 @@ export function eventMods(s) {
     const c = e.choice, sev = e.sev;
     switch (e.type) {
       case 'heatwave':
-        m.demandMult *= 1 + 0.16 * sev; m.thermalMult *= 0.85;
+        m.demandMult *= 1 + 0.2 * sev; m.thermalMult *= 0.85;
         if (c === 'centers') m.demandMult *= 0.9; if (c === 'appeal') m.demandMult *= 0.85; break;
       case 'coldsnap':
-        m.demandMult *= 1 + 0.16 * sev; m.solarMult *= 0.6;
+        m.demandMult *= 1 + 0.2 * sev; m.solarMult *= 0.6;
         if (c !== 'contract') m.gasMult *= 1 + 0.8 * sev; if (c === 'blankets') m.demandMult *= 0.9; break;
       case 'storm':
         m.solarMult *= c === 'stow' ? 0 : 0.3; m.windMode = c === 'spin' ? 'full' : 'off'; break;
@@ -340,22 +340,22 @@ function applyDamage(s, ev) {
       if (!inRegion(ev.region, p.x, p.y)) continue;
       let mult = p.type === 'wind' ? (c === 'stow' ? 0.4 : c === 'spin' ? 2.6 : 1.5) : p.type === 'solar' ? (c === 'stow' ? 0.5 : 1.2) : 0.5;
       if (c === 'crews') mult *= 0.5;
-      damagePlant(s, p, 30 * sev * rr(s, 0.6, 1.4) * mult, hits);
+      damagePlant(s, p, 42 * sev * rr(s, 0.6, 1.4) * mult, hits);
     }
   } else if (ev.type === 'flood') {
     for (const p of s.plants) {
       const tile = tileAt(s, p.x, p.y);
-      if (p.type === 'hydro') damagePlant(s, p, 45 * sev * rr(s, 0.7, 1.3) * (c === 'spill' ? 0.25 : 1), hits);
-      else if (tile.riverside) damagePlant(s, p, 30 * sev * rr(s, 0.6, 1.4) * (c === 'sandbag' ? 0.25 : 1), hits);
+      if (p.type === 'hydro') damagePlant(s, p, 60 * sev * rr(s, 0.7, 1.3) * (c === 'spill' ? 0.25 : 1), hits);
+      else if (tile.riverside) damagePlant(s, p, 42 * sev * rr(s, 0.6, 1.4) * (c === 'sandbag' ? 0.25 : 1), hits);
     }
   } else if (ev.type === 'wildfire') {
-    for (const p of s.plants) if (inRegion(ev.region, p.x, p.y)) damagePlant(s, p, 40 * sev * rr(s, 0.6, 1.4) * (c === 'firebreak' ? 0.4 : 1), hits);
+    for (const p of s.plants) if (inRegion(ev.region, p.x, p.y)) damagePlant(s, p, 55 * sev * rr(s, 0.6, 1.4) * (c === 'firebreak' ? 0.4 : 1), hits);
     s.map.forEach((tile, i) => {
       if (tile.t === 'forest' && inRegion(ev.region, i % GRID_W, Math.floor(i / GRID_W)) && rand(s) < 0.6) { tile.t = 'grass'; tile.burnt = s.hour; }
     });
   } else if (ev.type === 'quake') {
     for (const p of s.plants) {
-      if (rand(s) < 0.35) damagePlant(s, p, rr(s, 20, 45) * sev, hits);
+      if (rand(s) < 0.4) damagePlant(s, p, rr(s, 25, 55) * sev, hits);
       if (p.type === 'nuclear') { p.scramUntil = s.hour + (c === 'inspect' ? 24 : 72); p.out = 0; }
     }
   }
@@ -449,7 +449,8 @@ function inStorm(s, p) { return s.events.active.some((e) => e.type === 'storm' &
 function dispatch(s, D, m, t) {
   const src = Object.fromEntries(SOURCE_ORDER.map((k) => [k, 0]));
   const on = s.plants.filter((p) => isRunning(s, p));
-  for (const p of s.plants) if (!isRunning(s, p)) p.out = 0;
+  // flexible plants only produce when dispatched below; reset so last hour's output never lingers
+  for (const p of s.plants) if (!isRunning(s, p) || p.type === 'gas' || p.type === 'hydro' || p.type === 'battery') p.out = 0;
   const byType = (ty) => on.filter((p) => p.type === ty);
 
   // hydro inflow
@@ -572,7 +573,7 @@ function simulateHour(s) {
   const served = D > 0 ? delivered / D : 1;
   const smog = D > 0 ? (r.src.coal * PLANTS.coal.smog + r.src.gas * PLANTS.gas.smog) / D : 0;
   let dh = 0;
-  if (served < 0.995) dh -= Math.min(3, (1 - served) * 16 * DIFFICULTY.expectation(y));
+  if (served < 0.995) dh -= Math.min(2.2, (1 - served) * 16 * DIFFICULTY.expectation(y));
   else dh += 0.1;
   dh -= smog * 0.06 * DIFFICULTY.eco(y);
   // coal right next to a town is extra unpopular

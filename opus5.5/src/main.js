@@ -632,19 +632,20 @@ const TIPS = [
   { id: 'debt', when: (s) => s.money < 0, text: "You're in <b>debt</b>. Idle plants still cost upkeep, so consider switching off ones you don't need, or demolishing old ones. If the debt gets too deep, the bank shuts you down." },
   { id: 'upgrade', when: (s) => timeOf(s.hour).year >= 2 || s.plants.length >= 18, text: 'Running out of room? Click a plant and <b>Upgrade</b> it for +50% capacity on the same tile (up to level 3).' },
 ];
-let coachTip = null;
+let coachTip = null, coachShownAt = 0;
 function checkCoach() {
   const s = app.s;
   if (!s || !app.settings.tips || app.modal) return;
   s.flags.tips ||= {};
   if (coachTip) {
-    if (coachTip.done?.(s)) { s.flags.tips[coachTip.id] = true; hideCoach(); } else return;
+    const stale = !coachTip.pause && !coachTip.done && s.hour - coachShownAt > 60; // unanswered tips retire after ~2.5 days
+    if (coachTip.done?.(s) || stale) { s.flags.tips[coachTip.id] = true; hideCoach(); } else return;
   }
   const next = TIPS.find((tp) => !s.flags.tips[tp.id] && tp.when(s) && !(tp.done && tp.done(s)));
   if (next) showCoach(next);
 }
 function showCoach(tp) {
-  coachTip = tp;
+  coachTip = tp; coachShownAt = app.s.hour;
   $('coachText').innerHTML = tp.text;
   $('coach').classList.remove('hidden');
   const w = $('coach').querySelector('.watt'); if (!w.firstChild) w.innerHTML = '<i></i><i></i><b></b><em></em><em></em>';

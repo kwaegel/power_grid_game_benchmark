@@ -108,7 +108,7 @@ h3 { font-size: 14px; display: flex; align-items: baseline; gap: 6px; }
 #placeTip { position: absolute; pointer-events: none; background: rgba(255, 255, 255, 0.96); padding: 6px 10px; border-radius: 12px; box-shadow: var(--shadow); font-size: 12px; font-weight: 700; max-width: 240px; z-index: 5; }
 #placeTip .bad { color: var(--bad); } #placeTip .good { color: var(--mint-d); }
 
-#inspector { position: absolute; width: 268px; z-index: 6; padding: 12px; }
+#inspector { position: absolute; width: 268px; z-index: 9; padding: 12px; }
 #inspector .ihead { display: flex; gap: 10px; align-items: center; margin-bottom: 6px; }
 #inspector .ihead canvas { width: 44px; height: 44px; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 2px var(--line); }
 #inspector .ihead b { display: block; font-size: 15px; }

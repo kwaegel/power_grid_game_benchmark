@@ -94,6 +94,41 @@ const bots = {
   },
 };
 
+// Mono-type bots: same housekeeping as `careful`, but only ever build one kind of plant.
+function monoBot(type) {
+  return {
+    decide: bots.careful.decide,
+    act(s) {
+      if (s.hour % 6 !== 0) return;
+      s.flags.importOn = true;
+      for (const p of s.plants) if (p.status === 'broken' && s.money > repairCost(s, p)) plantAction(s, p.id, 'repair');
+      const need = Math.max(estimatePeak(s, 3), estimatePeak(s, 12)) * 1.25;
+      const firmish = type === 'solar' || type === 'wind';
+      if (!firmish && firmCapacity(s, true) >= need) return;
+      if (firmish && s.money < buildCost(s, type, 0, 0) + 500) return;
+      let spot = null, best = -1e9;
+      for (const [x, y] of ALL) {
+        if (!canBuild(s, type, x, y).ok) continue;
+        const sc = (type === 'wind' ? windTerrainMult(tileAt(s, x, y)) * 10 : 0) - (tileAt(s, x, y).t === 'forest' ? 3 : 0);
+        if (sc > best) { best = sc; spot = [x, y]; }
+      }
+      if (spot) build(s, type, ...spot);
+      else {
+        const up = s.plants.filter((p) => p.type === type && p.status === 'on' && (p.level || 1) < 3)[0];
+        if (up && s.money > upgradeCost(s, up) + 300) plantAction(s, up.id, 'upgrade');
+      }
+    },
+  };
+}
+if (process.env.ABLATE) {
+  // careful play, but always "ride it out" and never weatherproof: shows what preparation is worth
+  bots['careful-noprep'] = {
+    decide: (s) => EVENTS[s.pendingDecision.type].choices.at(-1).id,
+    act(s, rnd) { const wp = s.events.scheduled; s.events.scheduled = []; bots.careful.act(s, rnd); s.events.scheduled = wp; },
+  };
+}
+if (process.env.MONO) for (const t of ['coal', 'gas', 'solar', 'wind', 'hydro', 'battery', 'nuclear']) bots[`only-${t}`] = monoBot(t);
+
 function mulberry(seed) { return () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
 export function runBot(name, seed) {
@@ -121,7 +156,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const reasons = {};
     for (const r of res) reasons[r.reason] = (reasons[r.reason] || 0) + 1;
     const med = days[Math.floor(days.length / 2)];
-    console.log(`${name.padEnd(9)} days min ${days[0].toFixed(1)} median ${med.toFixed(1)} max ${days.at(-1).toFixed(1)} | years median ${(med / 40).toFixed(2)} | ends ${JSON.stringify(reasons)} | avg score ${Math.round(res.reduce((a, r) => a + r.score, 0) / runs)}`);
+    console.log(`${name.padEnd(13)} days min ${days[0].toFixed(1)} median ${med.toFixed(1)} max ${days.at(-1).toFixed(1)} | years median ${(med / 40).toFixed(2)} | ends ${JSON.stringify(reasons)} | avg score ${Math.round(res.reduce((a, r) => a + r.score, 0) / runs)}`);
     if (process.env.VERBOSE) for (const r of res) console.log('   ', JSON.stringify(r));
   }
 }
