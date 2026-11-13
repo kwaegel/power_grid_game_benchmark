@@ -1,12 +1,12 @@
 // Game controller: main loop, HUD, panels, modals, input, tutorial coach.
 import {
   MS_PER_HOUR, PLANTS, PLANT_ORDER, SOURCE_ORDER, SOURCE_COLORS, SOURCE_LABELS, EVENTS, TERRAIN, SEASONS,
-  DAYS_PER_SEASON, IMPORT_PRICE, DIFFICULTY, GRID_W, GRID_H,
+  DAYS_PER_SEASON, IMPORT_PRICE, DIFFICULTY,
 } from './config.js';
 import {
   newGame, tick, timeOf, resolveEvent, canBuild, build, plantAction, estimatePeak, firmCapacity, scoreOf,
   tileAt, windTerrainMult, repairCost, weatherproofCost, upgradeCost, demolishRefund, capOf, energyOf, reservoirMax,
-  choiceCost, inflation, MAX_LEVEL, debtLimit, healthFactor,
+  choiceCost, inflation, MAX_LEVEL, debtLimit,
 } from './sim.js';
 import { MapRenderer } from './render.js';
 import { drawChart } from './chart.js';
@@ -289,7 +289,7 @@ function updateHUD(force = false) {
   $('moneyText').textContent = fmt(s.money);
   $('moneyChip').classList.toggle('debt', s.money < 0);
   const day = app.netHist.reduce((a, b) => a + b, 0) * (24 / Math.max(1, app.netHist.length));
-  $('incomeText').textContent = app.netHist.length ? `${day >= 0 ? '+' : ''}${fmt(day)}/day` : '';
+  $('incomeText').textContent = (app.netHist.length ? `${day >= 0 ? '+' : ''}${fmt(day)}/day` : '') + (s.money < 0 ? ` · limit ${fmt(debtLimit(s))}` : '');
   $('incomeText').style.color = day >= 0 ? '#5fb5a6' : '#ec7c7c';
   const h = s.happiness;
   $('happyBar').style.width = `${h}%`;
@@ -590,7 +590,6 @@ function showGameOver() {
   const sc = scoreOf(s);
   sfx.gameover();
   const t = timeOf(s.hour);
-  const lasted = `${t.year ? `${t.year}y ` : ''}${SEASONS[t.season].slice(0, 3)} d${t.dos + 1}`;
   let rec = { list: loadScores(), id: null, rank: 0 };
   if (!s.flags.scoreRecorded) {
     s.flags.scoreRecorded = true;
@@ -615,7 +614,6 @@ function showGameOver() {
     dismissible: false, wide: true,
     onMount: (m) => { m.querySelector('#goNew').onclick = () => startNew(); m.querySelector('#goTitle').onclick = () => showTitle(); },
   });
-  void lasted;
 }
 
 // ---------------- coach ----------------
@@ -751,4 +749,3 @@ buildLegend();
 syncSpeed();
 showTitle();
 requestAnimationFrame(frame);
-void GRID_W; void GRID_H; void healthFactor; void debtLimit;

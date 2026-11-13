@@ -33,7 +33,7 @@ export function drawChart(canvas, s) {
     if (t.hod < rise || t.hod >= set) { ctx.fillStyle = 'rgba(199,166,232,0.13)'; ctx.fillRect(X(i) - w / (SLOTS - 1) / 2, T, w / (SLOTS - 1) + 0.5, h); }
     if (t.hod === 0) {
       ctx.strokeStyle = 'rgba(155,140,163,0.35)'; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(X(i), T); ctx.lineTo(X(i), T + h); ctx.stroke(); ctx.setLineDash([]);
-      ctx.fillStyle = '#9b8ca3'; ctx.textAlign = 'left'; ctx.fillText(`Day ${t.dos + 1}`, X(i) + 3, H - 5);
+      ctx.fillStyle = '#9b8ca3'; ctx.textAlign = 'left'; ctx.fillText(`Day ${t.dos + 1}`, Math.min(X(i) + 3, W - 34), H - 5);
     }
   }
   // grid

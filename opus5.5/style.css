@@ -84,7 +84,7 @@ h3 { font-size: 14px; display: flex; align-items: baseline; gap: 6px; }
 .bcard.locked { opacity: 0.45; cursor: not-allowed; }
 .bcard canvas { grid-row: span 2; width: 46px; height: 46px; border-radius: 12px; }
 .bcard .nm { font-weight: 800; font-size: 13px; line-height: 1.1; }
-.bcard .meta { font-size: 11.5px; color: var(--muted); font-weight: 700; display: flex; gap: 6px; }
+.bcard .meta { font-size: 11px; color: var(--muted); font-weight: 700; display: flex; gap: 6px; white-space: nowrap; }
 .bcard .meta .cost { color: #c98a14; }
 .bcard .key { position: absolute; right: 7px; top: 5px; font-size: 10px; color: var(--muted); font-weight: 800; }
 .hint { font-size: 11.5px; color: var(--muted); margin: 10px 2px 0; line-height: 1.35; }
