@@ -1,5 +1,5 @@
 import { HOURS_PER_REAL_SEC, PLANTS } from "./constants.js";
-import { newGame, tick, canBuild, build, sell, scoreOf, setToast, dayOf } from "./game.js";
+import { newGame, tick, canBuild, build, sell, scoreOf, setToast, dayOf, demandMW } from "./game.js";
 import { drawWorld } from "./render.js";
 import * as save from "./save.js";
 import * as uiMod from "./ui.js";
@@ -73,7 +73,7 @@ function frame(now) {
   }
 
   // draw
-  ctx.clearRect(0, 0, 1280, 640);
+  ctx.clearRect(0, 0, 1280, 560);
   if (ui.screen === "game" && ui.s) {
     const s = ui.s;
     const last = s.last;
@@ -196,6 +196,7 @@ window._glowtown = {
   newGame,
   scoreOf,
   dayOf,
-  save: save.saveGame,
+  demandMW,
+  save: () => save.saveGame(ui.s),
   load: save.loadSave,
 };

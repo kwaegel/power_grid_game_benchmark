@@ -49,7 +49,15 @@ export function ensureWeather(s, upToDay) {
   s.weatherUpTo = upToDay;
 }
 
-export const weatherOf = (s, d) => s.weather[d] || "sunny";
+export const weatherOf = (s, d) => {
+  const ev = s.events.find((e) => e.start <= d && d <= e.end);
+  if (ev) {
+    if (ev.type === "heat") return "hot";
+    if (ev.type === "cold") return "cold";
+    if (ev.type === "storm") return "storm";
+  }
+  return s.weather[d] || "sunny";
+};
 
 // ---------- demand & supply curves ----------
 
@@ -224,11 +232,12 @@ export function tick(s, dtH) {
     100
   );
 
-  // stability
-  if (shortageOf(last) > 0.5) {
-    const frac = shortageOf(last) / demand;
+  // stability: shortage is in MW; ignore trivial (<2%) gaps
+  const short = shortageOf(last);
+  if (short > 0.02 * demand) {
+    const frac = Math.min(1, short / demand);
     s.stability -= Math.pow(frac, 0.7) * STAB_LOSS_PER_H * dtH;
-  } else if (delivered >= demand * 1.08) {
+  } else if (delivered >= demand * 1.02) {
     s.stability = Math.min(100, s.stability + STAB_REGEN_PER_H * dtH);
   }
   if (s.stability < 25 && !s.warnedLowStab) {
@@ -294,6 +303,25 @@ function eventStartMsg(s, e) {
     case "refuel": return "☢️ Glow Dome is refuelling — 1 day offline.";
     case "break": return `💥 ${plantName} broke down! 1 day to repair.`;
     case "smog": return "🌫️ Smog day — Coal Puff at half power.";
+    default: return "";
+  }
+}
+
+export function activeEvent(s, d) {
+  return (
+    s.events.find(
+      (e) => e.start <= d && d <= e.end && e.type !== "break" && e.type !== "refuel"
+    ) || null
+  );
+}
+
+export function eventChipLabel(e) {
+  switch (e.type) {
+    case "heat": return `🔥 heat +${Math.round(e.mag * 100)}%`;
+    case "cold": return `🥶 cold +${Math.round(e.mag * 100)}%`;
+    case "storm": return "🌩️ storm";
+    case "fuel": return "⛽ fuel ×2";
+    case "smog": return "🌫️ smog";
     default: return "";
   }
 }

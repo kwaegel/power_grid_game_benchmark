@@ -2,6 +2,7 @@ const SAVE_KEY = "glowtown-save-v1";
 const BEST_KEY = "glowtown-best-v1";
 
 export function saveGame(state) {
+  if (!state || !Array.isArray(state.plants)) return;
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, state: strip(state) }));
   } catch {

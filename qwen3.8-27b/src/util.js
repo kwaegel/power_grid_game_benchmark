@@ -34,6 +34,12 @@ export function fmtMoney(v) {
   return "$" + Math.round(v).toLocaleString("en-US");
 }
 
+export function fmtMWh(v) {
+  if (v >= 1e6) return (v / 1e6).toFixed(1) + "M MWh";
+  if (v >= 1e3) return (v / 1e3).toFixed(1) + "k MWh";
+  return Math.round(v) + " MWh";
+}
+
 // Deterministic pseudo-random sequence (for stable decorative positions).
 export function seededRng(seed) {
   let s = seed >>> 0;

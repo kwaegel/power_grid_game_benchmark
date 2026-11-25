@@ -72,6 +72,12 @@ html, body {
   white-space: nowrap;
 }
 
+.hud-event {
+  color: #b03a2e;
+  background: #fbe3d9;
+  font-weight: 600;
+}
+
 .hud-power {
   display: flex;
   flex-direction: column;

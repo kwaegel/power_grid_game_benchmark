@@ -362,9 +362,10 @@ export function drawWorld(ctx, s, fx = {}) {
     }
   }
 
-  // weather overlays
-  if (weather === "rain" || weather === "storm") drawRain(ctx, s, weather === "storm");
-  if (weather === "cold") drawSnow(ctx, s);
+  // weather overlays (winter shows snow instead of rain)
+  const isSnow = weather === "cold" || (season === "winter" && (weather === "rain" || weather === "storm"));
+  if ((weather === "rain" || weather === "storm") && !isSnow) drawRain(ctx, s, weather === "storm");
+  if (isSnow) drawSnow(ctx, s, weather === "storm");
   if (weather === "hot") {
     ctx.fillStyle = "rgba(255,150,60,0.10)";
     ctx.fillRect(0, 0, W, H);
@@ -459,12 +460,13 @@ function drawRain(ctx, s, storm) {
   ctx.stroke();
 }
 
-function drawSnow(ctx, s) {
+function drawSnow(ctx, s, storm) {
   ctx.fillStyle = "rgba(255,255,255,0.85)";
-  for (let i = 0; i < 45; i++) {
-    const x = (i * 97 + s.t * 26 + Math.sin(i) * 20) % W;
-    const y = (i * 61 + s.t * 55) % (GRASS_Y + 40);
-    ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill();
+  const n = storm ? 90 : 45;
+  for (let i = 0; i < n; i++) {
+    const x = (i * 97 + s.t * (storm ? 70 : 26) + Math.sin(i) * 20) % W;
+    const y = (i * 61 + s.t * (storm ? 110 : 55)) % (GRASS_Y + 40);
+    ctx.beginPath(); ctx.arc(x, y, storm ? 2.4 : 2, 0, 7); ctx.fill();
   }
 }
 

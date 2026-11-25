@@ -1,9 +1,10 @@
 import { PLANTS, BUILD_ORDER, PLOTS, SELL_REFUND } from "./constants.js";
 import {
   dayOf, yearOf, seasonOf, scoreOf, canBuild, forecastDays,
+  activeEvent, eventChipLabel,
 } from "./game.js";
 import { drawPlantIcon, drawWeatherIcon, plotRect } from "./render.js";
-import { fmtMoney } from "./util.js";
+import { fmtMoney, fmtMWh } from "./util.js";
 import { hasSave, exportSave, loadBest } from "./save.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -53,13 +54,22 @@ export function updateHUD() {
   const d = dayOf(s);
   $("#chip-date").textContent = `Year ${yearOf(d)} · ${seasonOf(d)}`;
   $("#chip-funds").textContent = fmtMoney(s.funds);
-  $("#chip-mwh").textContent = `${fmtMoney(s.mwh, true)}`;
+  $("#chip-mwh").textContent = fmtMWh(s.mwh);
   const stabFill = $("#stabfill");
   stabFill.style.width = `${Math.max(0, Math.min(100, s.stability))}%`;
   stabFill.style.background =
     s.stability > 50 ? "var(--green)" : s.stability > 25 ? "var(--gold)" : "var(--red)";
   $("#stabval").textContent = `${Math.round(s.stability)}%`;
   $("#chip-score").textContent = `score ${scoreOf(s)}`;
+
+  const ev = activeEvent(s, d);
+  const chipEv = $("#chip-event");
+  if (ev) {
+    chipEv.hidden = false;
+    chipEv.textContent = eventChipLabel(ev);
+  } else {
+    chipEv.hidden = true;
+  }
 
   const last = s.last;
   const demand = last ? last.demand : 0;
@@ -282,9 +292,9 @@ export function showGameOver(s, best) {
     .join("");
   showCard(
     `<span class="boltbig">🌑</span>The lights went out`,
-    `<p class="tag">${s.over.cause === "bankrupt" ? "The company ran out of money." : "The town's stability collapsed."}</p>
+    `<p class="tag">${s.over.cause === "broke" ? "The company ran out of money." : "The town's stability collapsed."}</p>
      <div class="scorebig">${s.over.score}</div>
-     <div class="scorebreak">days survived: ${s.over.days} · energy delivered: ${fmtMoney(s.over.mwh, true)} · plants: ${s.over.plants}</div>
+     <div class="scorebreak">days survived: ${s.over.days} · energy delivered: ${fmtMWh(s.over.mwh)} · plants: ${s.over.plants}</div>
      <table class="best">
        <thead><tr><th>#</th><th>score</th><th>run</th><th>date</th></tr></thead>
        <tbody>${table}</tbody>

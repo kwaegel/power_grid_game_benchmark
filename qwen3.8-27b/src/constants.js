@@ -22,7 +22,7 @@ export const GROWTH_PER_YEAR = 0.015;
 
 // Stability: per game-hour.
 export const STAB_LOSS_PER_H = 30 / 24; // scaled by (shortageFrac ^ 0.7)
-export const STAB_REGEN_PER_H = 3 / 24; // when covering >= 108% of demand
+export const STAB_REGEN_PER_H = 8 / 24; // when covering >= 102% of demand
 
 // Pollution: +0.001 per MWh of coal output, -0.3/day natural cleaning.
 export const POLLUTION_PER_MWH = 0.001;
