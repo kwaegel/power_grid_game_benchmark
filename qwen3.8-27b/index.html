@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Glowtown — a tiny power company</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237fc8a9'/%3E%3Cpath d='M36 8 L20 36 h10 L28 56 L46 26 h-11 Z' fill='%23fff8e7'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/src/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="hud" hidden>
+      <div class="hud-logo"><span class="bolt">⚡</span>Glowtown</div>
+      <div class="hud-date" id="chip-date">—</div>
+      <div class="hud-date hud-event" id="chip-event" hidden></div>
+      <div class="hud-power">
+        <div class="powerrow">
+          <span class="plabel">SUP</span>
+          <div class="pbar"><div id="supfill" style="width:100%"></div></div>
+          <span class="pval" id="supval">0 / 0 MW</span>
+        </div>
+        <div class="powerrow">
+          <span class="plabel">DEM</span>
+          <div class="pbar"><div id="demfill" style="width:0%"></div></div>
+          <span class="pval" id="demval">0 MW</span>
+        </div>
+      </div>
+      <div class="hud-stat"><span class="dot gold"></span><span id="chip-funds">$1,200</span></div>
+      <div class="hud-stat"><span class="dot star"></span><span id="chip-mwh">0 MWh</span></div>
+      <div class="stabwrap">stability <div class="stabbar"><div id="stabfill" style="width:100%"></div></div><span id="stabval">100%</span></div>
+      <div class="hud-stat"><span id="chip-score">score 0</span></div>
+      <button class="hud-btn" id="chip-pause" title="pause / resume (space)">⏸</button>
+    </header>
+
+    <main id="stage">
+      <canvas id="world" width="1280" height="560"></canvas>
+      <div id="popup"></div>
+      <div id="toasts"></div>
+    </main>
+
+    <section id="forecast" hidden></section>
+
+    <footer id="buildbar" hidden>
+      <div id="buildinfo"></div>
+    </footer>
+
+    <div id="overlay"></div>
+
+    <div id="menu">
+      <div class="card">
+        <h1><span class="boltbig">⚡</span>Glowtown</h1>
+        <p class="tag">a tiny power company with one big job: keep the lights on</p>
+        <div class="howto">
+          ⚡ Build plants (keys <span class="k">1–6</span>) to meet demand — the town grows every year.<br />
+          🌦 Watch the <b>forecast</b>: heat waves, cold snaps, storms, fuel spikes, smog.<br />
+          🏠 When the grid can't keep up, windows go dark and <b>stability</b> falls fast.<br />
+          💰 Stay above $0. If stability or money hits zero — the lights go out.
+        </div>
+        <div class="btnrow">
+          <button class="hud-btn primary" id="btn-new">▶ New game</button>
+          <button class="hud-btn" id="btn-continue">Continue</button>
+          <button class="hud-btn" id="btn-import">Import save</button>
+        </div>
+        <p class="tag" style="margin:16px 0 0;font-size:12px">progress saves automatically in your browser</p>
+      </div>
+    </div>
+
+    <input type="file" id="fileimport" accept=".json,application/json" hidden />
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
