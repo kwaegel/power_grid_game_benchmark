@@ -72,3 +72,39 @@ export function applyEventToWeather(base, activeEvents, tick) {
 
 export function dayOfTick(tick) { return Math.floor(tick / TICKS_PER_DAY); }
 
+// Deterministic pseudo-error in [-1, 1] per field, seeded by (seed, tick).
+// Same seed and tick always yield the same error — never an independent
+// random draw.
+function deterministicError(seed, tick) {
+  const x = Math.sin(seed * 127.1 + tick * 311.7) * 43758.5453123;
+  const u = x - Math.floor(x);
+  const y = Math.sin(seed * 269.5 + tick * 183.3) * 28001.838;
+  const v = y - Math.floor(y);
+  const z = Math.sin(seed * 113.7 + tick * 278.4) * 18947.578;
+  const w = z - Math.floor(z);
+  const q = Math.sin(seed * 419.1 + tick * 191.3) * 29184.308;
+  const r = q - Math.floor(q);
+  return {
+    temp: (u - 0.5) * 2,
+    wind: (v - 0.5) * 2,
+    cloud: (w - 0.5) * 2,
+    river: (r - 0.5) * 2,
+  };
+}
+
+// A forecast is the truth plus an error that grows with lead time.
+// At lead 0 the forecast is exact (it IS the true weather).
+// As lead grows past ~3 days the error saturates, so the forecast band
+// does not keep widening forever.
+export function forecastWeather(trueWeather, tick, lead, seed) {
+  if (lead <= 0) return { ...trueWeather };
+  const t = Math.min(1, lead / 72); // 3 days = 72 ticks
+  const e = deterministicError(seed, tick);
+  return {
+    temp: trueWeather.temp + e.temp * t * 6,
+    wind: Math.max(0, trueWeather.wind + e.wind * t * 2.5),
+    cloud: Math.max(0, Math.min(1, trueWeather.cloud + e.cloud * t * 0.25)),
+    riverFlow: Math.max(0.05, trueWeather.riverFlow + e.river * t * 0.3),
+  };
+}
+

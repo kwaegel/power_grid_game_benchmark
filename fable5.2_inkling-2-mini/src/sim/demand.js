@@ -5,6 +5,18 @@
 
 import { TOWN_GROWTH_PER_YEAR, ELLECTRIFICATION_START_YEAR } from './constants.js';
 import { seasonOfTick, yearOfTick } from './weather.js';
+import { hashSeed, hashU32 } from './rng.js';
+
+// Deterministic per-(seed, tick, consumer) noise — no shared stream, so
+// forecast paths (outlook/strip) never disturb the simulation's RNG.
+export function noiseFor(seed, tick, consumerId) {
+  const key = `${seed}:${consumerId}`;
+  const h1 = hashU32(hashSeed(key, `n1:${tick}`));
+  const h2 = hashU32(hashSeed(key, `n2:${tick}`));
+  const u1 = Math.max((h1 % 1000000) / 1000000, 1e-12);
+  const u2 = (h2 % 1000000) / 1000000;
+  return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+}
 
 // Homes: hourly shape (fraction of peak). Index = hour of day.
 // Overnight dip ~0.55, breakfast bump, evening peak ~1.4.
@@ -39,7 +51,7 @@ export function temperatureFactor(temp, highThreshold, lowThreshold, highPerDeg,
   return f;
 }
 
-export function demandFactor(tick, consumer, weather, price, fairPrice, growthScale, rng, electrifyLevel, conservationActive) {
+export function demandFactor(tick, consumer, weather, price, fairPrice, growthScale, electrifyLevel, conservationActive, seed = 1) {
   const hour = ((tick % 24) + 24) % 24;
   const season = seasonOfTick(tick);
   const base = consumer.baseDemand; // MW peak at year 0
@@ -54,8 +66,8 @@ export function demandFactor(tick, consumer, weather, price, fairPrice, growthSc
   const priceRatio = fairPrice / Math.max(1, price);
   const elastic = consumer.isFactory ? 0.4 : 0.2;
   const priceF = Math.pow(priceRatio, elastic);
-  // Noise
-  const noise = 1 + rng.get('demand').gaussian() * 0.02;
+  // Noise: deterministic per (seed, tick, consumer); pure function
+  const noise = 1 + noiseFor(seed, tick, consumer.id || 'c') * 0.02;
   let d = grown * shape * seasonal * tempF * priceF * noise;
   if (conservationActive) d *= 0.95;
   return Math.max(0, d * growthScale);

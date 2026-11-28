@@ -128,7 +128,8 @@ export function solveFlow({ lines, supplies, demands, interruptibleFactories }) 
     let flow = 0;
     for (let e = 0; e < edges.length; e++) {
       const ed = edges[e];
-      if (ed.flow === 0) continue;
+      // Only forward arcs carry real flow; reverse residual arcs (cap 0) are excluded
+      if (ed.cap === 0) continue;
       const a = nodeIdList[ed.u], b = nodeIdList[ed.v];
       if (a === ln.a && b === ln.b) flow += ed.flow;
       else if (a === ln.b && b === ln.a) flow -= ed.flow;

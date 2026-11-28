@@ -20,7 +20,7 @@ import {
 } from './constants.js';
 import { NODES, MAP_W, MAP_H, START_LINES, SITE_PLOTS, LINE_MAX_RANGE, LINE_COST_PER_KM, distance } from './map.js';
 import { RngSet } from './rng.js';
-import { generateBaseWeather, applyEventToWeather, seasonOfTick, yearOfTick, seasonIndexOfTick } from './weather.js';
+import { generateBaseWeather, applyEventToWeather, seasonOfTick, yearOfTick, seasonIndexOfTick, forecastWeather } from './weather.js';
 import { createPlant, plantCapacityThisTick, plantMinOutput } from './plants.js';
 import { solveFlow } from './dispatch.js';
 import { demandFactor, electrificationLevelFor } from './demand.js';
@@ -133,6 +133,8 @@ export class Game {
     this._builtMine = false;
     this._builtLines = false;
     this._coalRefurbished = false;
+    this.cashLedger = [];        // {tick, label, amount} since last season boundary
+    this._approvalDelta = { cleanSeason: 0, lostLoad: 0, price: 0, blackout: 0 };
 
     this._initialPlants();
   }
@@ -175,6 +177,7 @@ export class Game {
     const plannedDebt = Math.max(0, -(this.cash - cost));
     if (plannedDebt > this.creditLimit) return null;
     this.cash -= cost;
+    this._recordCash('Construction', -cost);
     const id = `${type}-${this.plants.length + 1}-${this.tick}`;
     const plant = createPlant(type, id, { nodeId });
     plant.size = size || def.size;
@@ -218,6 +221,7 @@ export class Game {
     const cost = Math.round(def.cost * (def.refurbFactor || 0.4));
     if (this.cash < cost) return false;
     this.cash -= cost;
+    this._recordCash('Refurbishment', -cost);
     plant.ageYears = 0;
     plant.refurbishTicksLeft = Math.round(0.5 * TICKS_PER_YEAR);
     plant.status = 'refurbishing';
@@ -245,6 +249,7 @@ export class Game {
     if (!plant || plant.winterised) return false;
     if (this.cash < WINTERISE_COST) return false;
     this.cash -= WINTERISE_COST;
+    this._recordCash('Winterising', -WINTERISE_COST);
     plant.winterised = true;
     return true;
   }
@@ -261,6 +266,7 @@ export class Game {
     const cost = len * LINE_COST_PER_KM;
     if (this.cash < cost) return false;
     this.cash -= cost;
+    this._recordCash('Line build', -cost);
     this.lines.push({ id: `line-${this.lines.length}`, a, b, cap, length: len, buried: false, faultTicksLeft: 0, faultStartTick: -1 });
     return true;
   }
@@ -272,6 +278,7 @@ export class Game {
     const cost = (newCap - line.cap) * LINE_COST_PER_KM * 2;
     if (this.cash < cost) return false;
     this.cash -= cost;
+    this._recordCash('Line upgrade', -cost);
     line.cap = newCap;
     return true;
   }
@@ -282,6 +289,7 @@ export class Game {
     const cost = line.length * BURIED_LINE_COST_PER_KM;
     if (this.cash < cost) return false;
     this.cash -= cost;
+    this._recordCash('Line bury', -cost);
     line.buried = true;
     return true;
   }
@@ -336,6 +344,30 @@ export class Game {
     return applyEventToWeather(base, active, tick);
   }
 
+  // Forecast for a future tick: true weather plus an error that grows with
+  // lead time. Never an independent random draw — deterministic given (seed, tick).
+  forecastAt(tick) {
+    const lead = tick - this.tick;
+    if (lead <= 0) return this._weatherAt(tick);
+    return forecastWeather(this._weatherAt(tick), tick, lead, this.seed);
+  }
+
+  // Human-readable cause of a shortfall, or null when none.
+  _shortfallCause() {
+    if (!(this._currentLost > 0.01)) return null;
+    const faulted = this.lines.find(l => l.faultTicksLeft > 0);
+    if (faulted) return `line ${faulted.a}↔${faulted.b} is down`;
+    let fullest = null, fullestRatio = 0;
+    for (const line of this.lines) {
+      const cap = this._lineCap(line);
+      if (cap <= 0) continue;
+      const ratio = Math.abs(this.lineFlow(line.id)) / cap;
+      if (ratio > fullestRatio) { fullestRatio = ratio; fullest = line; }
+    }
+    if (fullest && fullestRatio >= 0.95) return `line ${fullest.a}↔${fullest.b} is full`;
+    return 'not enough generation';
+  }
+
   _activeEvents(tick) {
     return this.events.filter(ev => tick >= ev.tick && tick < ev.tick + ev.dur);
   }
@@ -361,6 +393,18 @@ export class Game {
   // Plant capacity & marginals
   // ------------------------------------------------------------------
   _lineFlowAfter(line, totalFlow) { return totalFlow; }
+
+  /** Current line flow in MW for a given line id (0 if unknown). */
+  lineFlow(lineId) {
+    if (!this._lastLineFlows) return 0;
+    const line = this.lines.find(l => l.id === lineId);
+    if (!line) return 0;
+    const key = `${line.a}|${line.b}`;
+    if (this._lastLineFlows.has(key)) return this._lastLineFlows.get(key);
+    const rev = `${line.b}|${line.a}`;
+    if (this._lastLineFlows.has(rev)) return -this._lastLineFlows.get(rev);
+    return 0;
+  }
 
   _plantCost(plant, actual, weather) {
     if (plant.type === 'battery' || plant.type === 'pumped') {
@@ -490,6 +534,7 @@ export class Game {
     if (total > 0) {
       this.cash += total * this.exportPrice;
       this.interconnectorFlow = -total;
+      this._recordCash('Exports', total * this.exportPrice);
     } else {
       this.interconnectorFlow = 0;
     }
@@ -504,6 +549,30 @@ export class Game {
   }
 
   // ------------------------------------------------------------------
+  // Cash ledger & breakdowns
+  // ------------------------------------------------------------------
+  _recordCash(label, amount) {
+    if (!amount) return;
+    this.cashLedger.push({ tick: this.tick, label, amount });
+    if (this.cashLedger.length > 500) this.cashLedger.shift();
+  }
+
+  cashBreakdown() {
+    const out = {};
+    let net = 0;
+    for (const e of this.cashLedger) {
+      out[e.label] = (out[e.label] || 0) + e.amount;
+      net += e.amount;
+    }
+    return { items: out, net, cash: this.cash };
+  }
+
+  approvalBreakdown() {
+    const d = this._approvalDelta;
+    return { ...d, net: (d.cleanSeason || 0) + (d.lostLoad || 0) + (d.price || 0) + (d.blackout || 0) };
+  }
+
+  // ------------------------------------------------------------------
   // Season / year
   // ------------------------------------------------------------------
   _seasonEnd(t) {
@@ -515,20 +584,28 @@ export class Game {
     const servedGWh = seasonServed / 1000;
 
     // Approval
-    if (seasonLost < 3000) this.approval += APPROVAL_GAIN_CLEAN_SEASON;
+    const cleanSeason = seasonLost < 3000 ? APPROVAL_GAIN_CLEAN_SEASON : 0;
+    if (cleanSeason) this.approval += cleanSeason;
+    const lostLoadDelta = -lostGWh * APPROVAL_LOSS_PER_LOST_GWH;
     this.approval -= lostGWh * APPROVAL_LOSS_PER_LOST_GWH;
     // Price vs fair: above fair costs approval, below fair earns it at half the rate
     const priceGap = this.retailPrice - this.fairPrice;
+    let priceDelta = 0;
     if (priceGap > 0) {
+      priceDelta = -priceGap * 0.5;
       this.approval -= priceGap * 0.5;
     } else if (priceGap < 0) {
+      priceDelta = (-priceGap) * 0.25;
       this.approval += (-priceGap) * 0.25;
     }
+    const wIndex = seasonIndexOfTick(t);
+    let blackoutDelta = 0;
     if (seasonLost > 3000) {
-      const wIndex = seasonIndexOfTick(t);
       const mult = wIndex === 3 ? APPROVAL_BLACKOUT_WINTER_MULT : 1;
+      blackoutDelta = -2 * mult;
       this.approval -= 2 * mult;
     }
+    this._approvalDelta = { cleanSeason, lostLoad: lostLoadDelta, price: priceDelta, blackout: blackoutDelta };
     this.approval = Math.max(0, Math.min(100, this.approval));
 
     // Fired by board: approval at/below 15 for two consecutive seasons, or 0 at any time
@@ -553,17 +630,20 @@ export class Game {
     const repairs = this._seasonRepairs;
     this.cash -= repairs;
     this.lastRepairsThisSeason = repairs;
+    this._recordCash('Repairs (season)', -repairs);
 
     // Upkeep payment
     const upkeep = this._upkeepCostPerSeason();
     this.cash -= upkeep;
     this.lastUpkeepThisSeason = upkeep;
+    this._recordCash('Upkeep', -upkeep);
 
     // Interest on debt
     if (this.cash < 0) {
       const debt = -this.cash;
       const interest = debt * INTEREST_BASE / 4;
       this.cash -= interest;
+      this._recordCash('Interest', -interest);
     }
 
     // Score bookkeeping
@@ -599,6 +679,7 @@ export class Game {
       // Interruptible retainers paid once per year
       for (const [consumerId, retainer] of Object.entries(this.interruptibleFactories)) {
         this.cash += retainer;
+        this._recordCash('Retainers', retainer);
       }
     }
 
@@ -618,6 +699,7 @@ export class Game {
     this._seasonIncome = 0;
     this._seasonDemand = 0;
     this._seasonServed = 0;
+    this.cashLedger = this.cashLedger.slice(-200);
     this._seasonLost = 0;
     this._seasonRepairs = 0;
   }
@@ -703,7 +785,7 @@ export class Game {
     const cons = this._consumers();
     const demands = {};
     for (const consumer of cons) {
-      demands[consumer.id] = demandFactor(t, consumer, weather, this.retailPrice, this.fairPrice, 1, this.rng, electrify, conservationActive);
+      demands[consumer.id] = demandFactor(t, consumer, weather, this.retailPrice, this.fairPrice, 1, electrify, conservationActive, this.seed);
     }
 
     // ---- LP pass 1 (cap = availability)
@@ -754,6 +836,7 @@ export class Game {
     // ---- LP pass 2 (supply = actual)
     const supplies2 = this._suppliesForState(finalOutputs, weather, effects, t);
     const lp = solveFlow({ lines: linesForLp, supplies: supplies2, demands, interruptibleFactories: this._interruptibleCostMap() });
+    this._lastLineFlows = lp.lineFlows;
 
     // ---- scoring per tick
     let totalDelivered = 0;
@@ -807,12 +890,14 @@ export class Game {
     this.cash += income;
     this._seasonIncome += income;
     this._yearIncome += income;
+    this._recordCash('Income (served)', income);
 
     // Interruptible contract drop cost: charge the player $150 per MWh dropped
     for (const consumer of cons) {
       const dropped = droppedPerConsumer[consumer.id] || 0;
       if (dropped > 0 && this.interruptibleFactories[consumer.id] !== undefined) {
         this.cash -= dropped * 150;
+        this._recordCash('Dropped (interruptible)', -dropped * 150);
       }
     }
 
@@ -829,6 +914,7 @@ export class Game {
         const cost = Math.round(def.cost * 0.03);
         this.cash -= cost;
         this._seasonRepairs += cost;
+        this._recordCash('Repairs', -cost);
         this.eventsLog.push({ tick: t, type: 'plantRepair', severity: 0, severity_text: `${plant.type} plant repaired (~${cost.toLocaleString('en-US')})` });
         if (this.eventsLog.length > 200) this.eventsLog.shift();
       }
@@ -982,6 +1068,9 @@ export class Game {
       currentDemand: this._currentDemandTotal,
       currentServed: this._currentServed,
       currentLost: this._currentLost,
+      shortfallCause: this._shortfallCause(),
+      cashBreakdown: this.cashBreakdown(),
+      approvalBreakdown: this.approvalBreakdown(),
     };
   }
 
@@ -992,11 +1081,11 @@ export class Game {
       for (let d = 0; d < 24; d++) {
         // sample 24h ahead of current season progression
         const tick = this.tick + d * 6;
-        const weather = this._weatherAt(tick);
+        const weather = this.forecastAt(tick);
         const consumers = this._consumers();
         let dsum = 0;
         for (const c of consumers) {
-          dsum += demandFactor(tick, c, weather, this.retailPrice, this.fairPrice, 1, this.rng, electrificationLevelFor(yearOfTick(tick)), false);
+          dsum += demandFactor(tick, c, weather, this.retailPrice, this.fairPrice, 1, electrificationLevelFor(yearOfTick(tick)), false, this.seed);
         }
         const capacity = this._capacityEstimate(tick);
         demand += dsum;
@@ -1018,10 +1107,10 @@ export class Game {
         data.push(h ? { tick: h.tick, demand: h.demand, served: h.served, lost: h.lost, season: h.season, hour: h.hour } : { tick: 0, demand: 0, served: 0, lost: 0 });
       } else {
         const tick = this.tick + (i - (60 - forecast));
-        const weather = this._weatherAt(tick);
+        const weather = this.forecastAt(tick);
         const consumers = this._consumers();
         let d = 0;
-        for (const c of consumers) d += demandFactor(tick, c, weather, this.retailPrice, this.fairPrice, 1, this.rng, electrificationLevelFor(yearOfTick(tick)), false);
+        for (const c of consumers) d += demandFactor(tick, c, weather, this.retailPrice, this.fairPrice, 1, electrificationLevelFor(yearOfTick(tick)), false, this.seed);
         const capacity = this._capacityEstimate(tick);
         const served = Math.min(d, capacity);
         const lost = Math.max(0, d - served);
@@ -1099,6 +1188,8 @@ export class Game {
       _builtLines: this._builtLines,
       _builtGas3: this._builtGas3,
       _coalRefurbished: this._coalRefurbished,
+      cashLedger: this.cashLedger.slice(-200),
+      _approvalDelta: { ...this._approvalDelta },
     };
   }
 
@@ -1160,6 +1251,8 @@ export class Game {
     this._builtLines = obj._builtLines;
     this._builtGas3 = obj._builtGas3;
     this._coalRefurbished = obj._coalRefurbished;
+    this.cashLedger = (obj.cashLedger || []).slice(-200);
+    this._approvalDelta = obj._approvalDelta || { cleanSeason: 0, lostLoad: 0, price: 0, blackout: 0 };
     // Ensure storage entries exist
     for (const plant of this.plants) {
       if ((plant.type === 'hydro' || plant.type === 'battery' || plant.type === 'pumped') && !this.storage[plant.id]) {

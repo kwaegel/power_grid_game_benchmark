@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lumen Valley — Power Co-op</title>
+<style>
+  :root {
+    --bg: #f6f3ec; --surface: #fffdf8; --surface2: #efeae0; --border: #d8cdb8;
+    --ink: #3a3226; --muted: #8a8070; --accent: #5b9c7a; --accent-2: #e09a6b; --accent-3: #c85a5a;
+    --town: #6a8fb5; --hydro: #5aa9c7; --wind: #a8c8a0; --solar: #f2c66d; --gas: #9a8fb5;
+    --coal: #6b5b4f; --nuclear: #d18b7b; --battery: #6fb5a0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; font-size: 14px; }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header { display: flex; align-items: center; gap: 12px; padding: 8px 14px; background: var(--surface); border-bottom: 2px solid var(--border); }
+  header .brand { font-weight: 700; font-size: 18px; letter-spacing: 0.4px; }
+  header .brand .sub { color: var(--muted); font-weight: 500; font-size: 12px; margin-left: 6px; }
+  header .pill { background: var(--surface2); border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-variant-numeric: tabular-nums; }
+  header .pill.cash { color: #2d6a4f; font-weight: 600; }
+  header .pill.approval { min-width: 60px; text-align: center; font-weight: 600; }
+  header .pill.price { min-width: 80px; text-align: center; }
+  header .spacer { flex: 1; }
+  button, .btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--ink); }
+  button:hover, .btn:hover { background: var(--border); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button.active { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  main { display: grid; grid-template-columns: 1fr 320px; gap: 10px; padding: 10px; flex: 1; min-height: 0; }
+  .map-wrap { background: linear-gradient(180deg,#e8f1e0 0%,#e6ead8 100%); border: 2px solid var(--border); border-radius: 12px; position: relative; overflow: hidden; }
+  .map-wrap svg { width: 100%; height: 100%; display: block; }
+  .map-wrap svg text { user-select: none; font-family: inherit; }
+  aside { display: flex; flex-direction: column; gap: 10px; min-height: 0; overflow: hidden; }
+  .panel { background: var(--surface); border: 2px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+  .panel h2 { margin: 0 0 6px 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 700; }
+  .panel p { margin: 2px 0; font-size: 13px; line-height: 1.4; }
+  .panel .muted { color: var(--muted); font-size: 12px; }
+  #advisor { min-height: 60px; max-height: 130px; overflow-y: auto; }
+  #advisor .msg { background: var(--surface2); border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; font-size: 12.5px; line-height: 1.35; }
+  #advisor .msg.warn { border-left: 3px solid var(--accent-3); }
+  #advisor .msg.ok { border-left: 3px solid var(--accent); }
+  #advisor .msg.info { border-left: 3px solid var(--town); }
+  .strip-wrap { background: var(--surface); border: 2px solid var(--border); border-radius: 12px; padding: 8px 12px 6px; height: 132px; position: relative; flex-shrink: 0; margin: 0 10px; }
+  .strip-wrap h2 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 700; display: flex; justify-content: space-between; }
+  #strip { width: 100%; height: 92px; display: block; }
+  .legend { display: flex; gap: 14px; font-size: 11px; color: var(--muted); margin-top: 2px; flex-wrap: wrap; }
+  .legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 4px; vertical-align: middle; }
+  .start-overlay, .end-overlay { position: fixed; inset: 0; background: rgba(46, 38, 28, 0.78); z-index: 10; display: flex; align-items: center; justify-content: center; }
+  .start-card, .end-card { background: var(--surface); border: 3px solid var(--border); border-radius: 18px; padding: 28px 32px; max-width: 480px; width: 92%; box-shadow: 0 10px 40px rgba(0,0,0,0.4); }
+  .start-card h1 { margin: 0 0 6px 0; font-size: 30px; color: var(--ink); }
+  .start-card .sub { color: var(--muted); margin-bottom: 18px; line-height: 1.4; }
+  .end-card h1 { margin: 0 0 4px 0; font-size: 26px; }
+  .end-card h1.win { color: var(--accent); }
+  .end-card h1.loss { color: var(--accent-3); }
+  .end-card .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 14px 0; font-size: 14px; }
+  .end-card .stat { background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
+  .end-card .stat b { display: block; font-size: 18px; margin-top: 2px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  input[type="number"], select { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 14px; color: var(--ink); }
+  .empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
+  .node-info { font-size: 13px; line-height: 1.45; }
+  .node-info b { color: var(--ink); }
+  .node-info .kv { display: flex; justify-content: space-between; border-bottom: 1px dashed var(--border); padding: 2px 0; }
+  header .pill.cause { font-weight: 600; font-size: 12px; }
+  .category { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 1px; margin: 8px 0 4px; }
+  .build-btn { width: 100%; text-align: left; margin: 4px 0; padding: 6px 10px; font-size: 12px; }
+  .build-btn .cost { float: right; color: var(--muted); }
+  input[type=number] { -moz-appearance: textfield; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">Lumen Valley<span class="sub">Power Co-op</span></div>
+  <div class="pill" id="date">Year 1 · Spring</div>
+  <div class="pill" id="clock">06:00</div>
+  <div class="pill">
+    <button id="b-pause" title="Pause">⏸</button>
+    <button id="b-1" class="active">1×</button>
+    <button id="b-2">2×</button>
+    <button id="b-4">4×</button>
+  </div>
+  <div class="spacer"></div>
+  <div class="pill cash" id="cash">$0</div>
+  <div class="pill approval" id="approval">65</div>
+  <div class="pill price" id="price">$60/MWh</div>
+  <div class="pill cause" id="cause" style="display:none; background:#f6e3dc; border-color:#e0705a; color:#a8442c;"></div>
+</header>
+<main>
+  <div class="map-wrap">
+    <svg id="map" viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid meet"></svg>
+  </div>
+  <aside>
+    <div class="panel">
+      <h2>Advisor</h2>
+      <div id="advisor"></div>
+    </div>
+    <div class="panel">
+      <h2>Outlook</h2>
+      <div id="outlook"><span class="muted">Loading…</span></div>
+    </div>
+    <div class="panel" id="node-panel">
+      <h2>Select a node</h2>
+      <div id="node-info" class="empty">Click a town, site, or line.</div>
+    </div>
+  </aside>
+</main>
+<div class="strip-wrap">
+  <h2><span>Supply &amp; Demand</span><span class="legend"><span><span class="dot" style="background:#7bc79b"></span>served</span><span><span class="dot" style="background:#e0705a"></span>lost</span><span><span class="dot" style="background:#3a3226"></span>demand</span></span></h2>
+  <canvas id="strip"></canvas>
+</div>
+
+<div class="start-overlay" id="start">
+  <div class="start-card">
+    <h1>Lumen Valley</h1>
+    <div class="sub">A cosy power-system charter. Run the Co-op through a sixteen-year charter.</div>
+    <label for="seed-input">Seed (enter a number to replay, or leave blank for a random one)</label>
+    <input type="number" id="seed-input" placeholder="random">
+    <div style="height:10px"></div>
+    <label for="mode-input">Mode</label>
+    <select id="mode-input">
+      <option value="cosy">Cosy — slower growth, gentler events, larger starting cushion</option>
+      <option value="standard" selected>Standard</option>
+      <option value="stormy">Stormy — faster growth, harsher events</option>
+    </select>
+    <div style="height:18px"></div>
+    <button class="primary" id="start-btn" style="width:100%; padding:12px; font-size:16px;">Start the charter</button>
+    <div style="margin-top:12px; font-size:12px; color:var(--muted);">A 16-year run takes 30–45 minutes at normal speed. Pause, build, and price wisely.</div>
+  </div>
+</div>
+
+<div class="end-overlay" id="end" style="display:none;">
+  <div class="end-card">
+    <h1 id="end-title">Charter complete</h1>
+    <div id="end-sub" class="muted"></div>
+    <div class="stats" id="end-stats"></div>
+    <button class="primary" id="restart-btn" style="width:100%; padding:11px; font-size:15px;">Play again</button>
+    <div id="end-seed" style="text-align:center; margin-top:10px; font-size:12px; color:var(--muted);"></div>
+  </div>
+</div>
+
+<script type="module" src="./src/ui/main.js"></script>
+</body>
+</html>
