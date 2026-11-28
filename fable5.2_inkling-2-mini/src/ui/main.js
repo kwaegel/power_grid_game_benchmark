@@ -733,6 +733,9 @@ window.addEventListener('beforeunload', saveGame);
 const existing = loadGame();
 if (existing) {
   game.game = existing;
+  game.paused = false;
+  game.speed = 1;
+  updateSpeedButtons();
   $('start').style.display = 'none';
   say('Resumed your last run.', 'info');
   renderTopBar();
