@@ -108,6 +108,15 @@ function renderMap() {
   s += `<text x="60" y="55">${temp.toFixed(1)}°C · ${weather.wind.toFixed(1)} m/s wind · ${Math.round(weather.cloud * 100)}% cloud</text>`;
   s += `</g>`;
 
+  // Active event banner
+  const active = g._activeEvents(g.tick);
+  if (active.length) {
+    const sev = Math.round(Math.max(...active.map(e => e.severity)) * 100);
+    const label = active.map(e => (e.severity_text || e.type)).join('  ·  ');
+    s += `<g><rect x="700" y="16" width="280" height="40" rx="8" fill="#c85a5a" opacity="0.92"/>`;
+    s += `<text x="716" y="41" font-size="12" font-weight="700" fill="#fff">⚠ ${escapeHtml(label)} · ${sev}%</text></g>`;
+  }
+
   // Lines first (so nodes sit on top)
   for (const line of g.lines) {
     const a = NODES[line.a];
@@ -336,7 +345,6 @@ function renderStrip() {
   ctx2.stroke();
   ctx2.setLineDash([]);
   // history / forecast divider
-  const forecastStart = 60 - 24;
   const divX = forecastStart * cellW;
   ctx2.strokeStyle = '#8a8070';
   ctx2.setLineDash([4, 3]);
@@ -500,7 +508,8 @@ function renderNodePanel() {
 let acc = 0;
 function tick() {
   const g = game.game;
-  if (!g) return;
+  if (g) {
+
   if (!game.paused && !g.lost) {
     const sps = SPEED_MULT[game.speed] || 4;
     acc += (Date.now() - game.lastFrame) / 1000 * sps;
@@ -536,12 +545,13 @@ function tick() {
       lastSeasonIdx = season;
       say(`Season: ${season}.`, 'info');
     }
-    if (g.lost && st.result !== 'win') showEndScreen(g);
+    if (g.result && !game._endShown) { game._endShown = true; showEndScreen(g); }
     renderTopBar();
     renderMap();
     renderStrip();
     renderOutlook();
     renderNodePanel();
+  }
   }
   requestAnimationFrame(tick);
 }
@@ -557,11 +567,31 @@ function showEndScreen(g) {
     ? 'You kept the valley lit for the full sixteen years.'
     : `Did not finish the charter${g.lost ? ' — ' + g.lost : ''}.`;
   const st = g.getState();
+  // Year-by-year bars: lost load per year (small), plus energy mix and worst blackout
+  const yearStats = st.yearStats || [];
+  const maxYear = Math.max(1, ...yearStats.map(y => y.lost));
+  const bars = yearStats.map((y, i) => {
+    const h = y.lost > 0 ? Math.max(2, Math.round((y.lost / maxYear) * 34)) : 2;
+    return `<div class="y-bar" title="Year ${i + 1}: lost ${Math.round(y.lost)} MWh"><i style="height:${h}px"></i><span>${i + 1}</span></div>`;
+  }).join('');
+  const mixByType = {};
+  for (const p of st.plants) {
+    if (p.status === 'dead' || p.status === 'mothballed') continue;
+    mixByType[p.type] = (mixByType[p.type] || 0) + p.size;
+  }
+  const mixTotal = Object.values(mixByType).reduce((a, b) => a + b, 0) || 1;
+  const mix = Object.entries(mixByType).sort((a, b) => b[1] - a[1]).map(([t, n]) =>
+    `<div class="mix-row"><span class="mix-dot" style="background:${plantMarker(t, 'online')}"></span><span class="mix-name">${t}</span><b>${Math.round(n / mixTotal * 100)}%</b></div>`).join('');
+  const worstYear = yearStats.reduce((best, y, i) => (y.lost > (best ? yearStats[best].lost : -1) ? i : best), null);
+  const worst = worstYear != null ? `Year ${worstYear + 1} (${Math.round(yearStats[worstYear].lost)} MWh lost)` : '—';
   $('end-stats').innerHTML = `
     <div class="stat"><span class="muted">Year reached</span><b>${st.year}</b></div>
     <div class="stat"><span class="muted">Cash</span><b>${money(st.cash)}</b></div>
     <div class="stat"><span class="muted">Approval</span><b>${Math.round(st.approval)}</b></div>
     <div class="stat"><span class="muted">Score</span><b>${st.score}</b></div>
+    <div class="stat wide"><span class="muted">Worst blackout</span><b>${worst}</b></div>
+    <div class="stat wide"><span class="muted">Energy mix</span><div class="mix">${mix || '<span class="muted">—</span>'}</div></div>
+    <div class="stat wide"><span class="muted">Lost load per year (MWh)</span><div class="bars">${bars || '<span class="muted">—</span>'}</div></div>
   `;
   $('end-seed').textContent = `Seed ${g.seed} · ${g.mode}`;
 }
@@ -571,6 +601,7 @@ function newGame(seed, mode) {
   game.game = new Game({ seed, mode: mode || 'standard' });
   game.paused = false;
   game.speed = 1;
+  game._endShown = false;
   updateSpeedButtons();
   game.selected = null;
   game.selectedKind = null;
@@ -649,5 +680,8 @@ if (existing) {
   renderOutlook();
   renderNodePanel();
 }
+
+// Expose for debugging / e2e tests
+window.__game = game;
 
 requestAnimationFrame(() => { game.lastFrame = Date.now(); requestAnimationFrame(tick); });

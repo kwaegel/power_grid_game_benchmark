@@ -56,6 +56,16 @@
   .end-card .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 14px 0; font-size: 14px; }
   .end-card .stat { background: var(--surface2); border-radius: 8px; padding: 8px 10px; }
   .end-card .stat b { display: block; font-size: 18px; margin-top: 2px; }
+  .end-card .stat.wide { grid-column: 1 / -1; }
+  .end-card .bars { display: flex; gap: 3px; align-items: flex-end; height: 44px; margin-top: 6px; }
+  .end-card .y-bar { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; }
+  .end-card .y-bar i { display: block; width: 100%; background: #e0705a; border-radius: 2px 2px 0 0; min-height: 2px; }
+  .end-card .y-bar span { font-size: 9px; color: var(--muted); }
+  .end-card .mix { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+  .end-card .mix-row { display: flex; align-items: center; gap: 6px; background: var(--surface2); border-radius: 8px; padding: 4px 10px; font-size: 12px; }
+  .end-card .mix-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .end-card .mix-name { color: var(--muted); }
+  .end-card .stat b.win-sub { font-size: 13px; font-weight: 600; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
   input[type="number"], select { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 14px; color: var(--ink); }
   .empty { color: var(--muted); font-size: 12px; padding: 4px 0; }
