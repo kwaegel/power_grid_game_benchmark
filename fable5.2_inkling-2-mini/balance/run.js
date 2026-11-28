@@ -29,7 +29,7 @@ function runOne(seed, policy, mode) {
     g.tickOne();
   }
   const state = g.getState();
-  const blackoutTicks = state.history.filter(h => h.lost > 1).length;
+  const blackoutTicks = state.blackoutTicks != null ? state.blackoutTicks : state.history.filter(h => h.lost > 1).length;
   // Tightest hour of each winter year (demand / capacity estimate), tracked
   // across the whole run by the game rather than from the capped history.
   const winterTight = Object.values(g.winterUtil || {});

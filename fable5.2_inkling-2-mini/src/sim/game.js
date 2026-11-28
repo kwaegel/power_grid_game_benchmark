@@ -107,6 +107,7 @@ export class Game {
     this.conservationTicksLeft = 0;
     this.conservationCooldown = 0;
     this.interconnectorFlow = 0;
+    this.blackoutTicks = 0;
     this.eventsLog = [];
     this.interruptibleFactories = {};
     this.lineFaultsLogged = 0;
@@ -115,6 +116,7 @@ export class Game {
     this._currentLost = 0;
     this.history = [];
     this.winterUtil = []; // per-winter-year max utilization (demand/capacity)
+    this.yearStats = []; // per-year { served, lost, hours }
     this.lastRepairsThisSeason = 0;
     this.lastUpkeepThisSeason = 0;
     this.repairCrewCount = 0;
@@ -974,6 +976,8 @@ export class Game {
     // Tick advance
     this.tick = t + 1;
 
+    if (totalLost > 0) this.blackoutTicks++;
+
     // History
     this.history.push({
       tick: t,
@@ -990,6 +994,13 @@ export class Game {
       interconnector: this.interconnectorFlow,
     });
     if (this.history.length > 200) this.history.shift();
+
+    // Per-year aggregates for the end screen
+    const _yearIdx = (t / TICKS_PER_YEAR) | 0;
+    const _ys = this.yearStats[_yearIdx] || (this.yearStats[_yearIdx] = { served: 0, lost: 0, hours: 0 });
+    _ys.served += totalServed;
+    _ys.lost += totalLost;
+    _ys.hours += 1;
 
     // Record per-winter-year max utilization for balance metrics (not capped)
     if (seasonOfTick(t) === 'winter' && demandTotal > 0) {
@@ -1076,11 +1087,13 @@ export class Game {
       lastRepairsThisSeason: this.lastRepairsThisSeason,
       lastUpkeepThisSeason: this.lastUpkeepThisSeason,
       history: this.history.slice(-100),
+      yearStats: this.yearStats.map(y => ({ ...y })),
       eventsLog: this.eventsLog.slice(-30),
       interruptibleFactories: { ...this.interruptibleFactories },
       currentDemand: this._currentDemandTotal,
       currentServed: this._currentServed,
       currentLost: this._currentLost,
+      blackoutTicks: this.blackoutTicks,
       shortfallCause: this._shortfallCause(),
       cashBreakdown: this.cashBreakdown(),
       approvalBreakdown: this.approvalBreakdown(),
@@ -1340,6 +1353,21 @@ export class Game {
 
   _actSensibleMixed() {
     // Sensible mixed plan: keep margin over peak, diversify, hedge fuel.
+    // First, keep a margin over the forecast peak — build a winter-capable
+    // plant if the worst-case capacity one season ahead is short of it.
+    // Margin check — at most one extra winter-capable plant per season, only
+    // when the worst-case capacity one season ahead is short of the forecast
+    // peak and cash is healthy.
+    const marginSeason = Math.floor(this.tick / TICKS_PER_SEASON);
+    if (this._marginSeason !== marginSeason) {
+      this._marginSeason = marginSeason;
+      const worstCap = this._worstCapacityOver(144);
+      const peakDemand = this._forecastPeakDemand(144);
+      if (peakDemand > 0 && worstCap < peakDemand * 1.08 && this.cash >= PLANT_TYPES.gas.cost + 1_000_000) {
+        this._buildCheapestCovering(peakDemand * 1.08 - worstCap);
+      }
+    }
+    // Diversify: keep a fixed mix of gas, solar, wind, battery, hydro, nuclear.
     // Build at most 1 plant per season (every 144 ticks) to keep cash healthy.
     let gasPlants = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
     while (gasPlants < 8 && this.cash >= PLANT_TYPES.gas.cost + 500_000) {

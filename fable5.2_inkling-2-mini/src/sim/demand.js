@@ -24,7 +24,7 @@ export const HOME_SHAPE = [0.58, 0.55, 0.55, 0.55, 0.55, 0.58, 0.78, 0.98, 1.02,
 // Factory: nearly flat.
 export const FACTORY_SHAPE = [0.97, 0.97, 0.97, 0.96, 0.96, 0.96, 0.96, 0.96, 0.97, 0.97, 0.97, 0.97, 0.97, 0.97, 0.97, 0.97, 0.97, 0.97, 0.98, 0.99, 0.99, 0.98, 0.97, 0.97];
 
-export const SEASON_FACTOR = { spring: 0.90, summer: 1.08, autumn: 0.90, winter: 1.24 };
+export const SEASON_FACTOR = { spring: 0.90, summer: 1.08, autumn: 0.90, winter: 1.16 };
 
 // Season-specific hour-shape tweaks
 export function hourFactor(hour, season, electrifyLevel) {

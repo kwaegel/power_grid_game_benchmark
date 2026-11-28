@@ -40,7 +40,7 @@ if (args.json) {
     score: state.score, cash: state.cash, approval: state.approval,
     plants: state.plants.length, lines: state.lines.length,
     year: state.year, season: state.season, date: state.date,
-    blackouts: state.history.filter(h => h.lost > 1).length,
+    blackouts: state.blackoutTicks != null ? state.blackoutTicks : state.history.filter(h => h.lost > 1).length,
     eventsLog: state.eventsLog,
   }, null, 2));
 } else {
@@ -52,6 +52,6 @@ if (args.json) {
   console.log(`Score: ${state.score}`);
   console.log(`Cash: $${Math.round(state.cash).toLocaleString('en-US')} · Approval: ${Math.round(state.approval)}`);
   console.log(`Plants: ${state.plants.length} · Lines: ${state.lines.length}`);
-  const blackouts = state.history.filter(h => h.lost > 1).length;
+  const blackouts = state.blackoutTicks != null ? state.blackoutTicks : state.history.filter(h => h.lost > 1).length;
   console.log(`Blackout ticks: ${blackouts}`);
 }
