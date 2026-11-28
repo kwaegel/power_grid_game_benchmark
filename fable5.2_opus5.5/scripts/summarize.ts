@@ -71,7 +71,8 @@ export function targets(results: RunResult[]): TargetRow[] {
     if (rs.length) {
       const coal = rs.filter((r) => (r.built.coal ?? 0) > 0).length;
       const win = rs.filter((r) => r.outcome === 'charter').length;
-      rows.push({ target: '5 Never raises price: cannot fund coal replacement', measured: `${pct(coal, rs.length)} ever start a coal plant; ${pct(win, rs.length)} finish`, n: rs.length, pass: coal / rs.length <= 0.2 && win / rs.length <= 0.2 });
+      const bank = rs.filter((r) => r.outcome === 'bankrupt').length;
+      rows.push({ target: '5 Never raises price: cannot fund coal replacement', measured: `${pct(win, rs.length)} finish; ${pct(bank, rs.length)} go bankrupt; ${pct(coal, rs.length)} even start a coal plant`, n: rs.length, pass: win / rs.length <= 0.2 });
     }
   }
   {

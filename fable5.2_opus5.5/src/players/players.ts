@@ -3,7 +3,7 @@ import type { Game } from '../sim/sim';
 import { PLANTS, PlantType, TICKS_PER_DAY, TICKS_PER_SEASON, TICKS_PER_YEAR } from '../sim/params';
 import { NODES, nodeDef, distKm } from '../sim/map';
 import { forecastPeak, dependableAt } from '../sim/outlook';
-import { plotsUsed, creditUsed } from '../sim/sim';
+import { plotsUsed, creditUsed, buildTicks, plantCost } from '../sim/sim';
 import { seasonNo, yearOf, unitAgeYears } from '../sim/model';
 
 export interface Player {
@@ -46,15 +46,17 @@ export function findSite(g: Game, type: PlantType): string | null {
   return null;
 }
 
+/** Cash plus credit, minus construction costs already committed. */
 export function headroom(g: Game): number {
-  return g.state.cash + g.state.creditLimit;
+  const committed = g.state.units.filter((u) => u.status === 'building').reduce((a, u) => a + u.costLeft, 0);
+  return g.state.cash + g.state.creditLimit - committed;
 }
 
 /** Build a plant and make sure the site's lines can carry its output. */
-export function build(g: Game, type: PlantType, reserve = 0): boolean {
+export function build(g: Game, type: PlantType, reserve = 0, costFrac = 1): boolean {
   const node = findSite(g, type);
   if (!node) return false;
-  if (headroom(g) - PLANTS[type].cost * 0.6 < reserve) return false;
+  if (headroom(g) - plantCost(type, g.state.tick) * costFrac < reserve) return false;
   const r = g.act({ kind: 'build', type, node });
   if (r.ok) ensureExport(g, node);
   return r.ok;
@@ -76,7 +78,7 @@ export function ensureExport(g: Game, node: string) {
 
 /** Seasons from now until a plant of this type ordered now would be ready. */
 function readyIn(g: Game, type: PlantType): number {
-  return PLANTS[type].buildSeasons + 1;
+  return Math.ceil(buildTicks(g.state, type) / TICKS_PER_SEASON) + 1;
 }
 
 /** Shortfall (MW) against a margin, looking at the winter/summer peaks up to `horizon` seasons ahead. */
@@ -147,7 +149,7 @@ export const gasOnly: Player = {
   tick(g) {
     if (!isDay(g)) return;
     steerPrice(g, g.state.fair * 1.02);
-    if (shortfall(g, 0.1, 1, readyIn(g, 'gas')) > 0) build(g, 'gas');
+    if (shortfall(g, 0.1, readyIn(g, 'gas'), readyIn(g, 'gas') + 1) > 0) build(g, 'gas');
     trackLines(g);
     if (isSeason(g)) upgradeCongested(g);
   },
@@ -166,6 +168,7 @@ export const renewables: Player = {
     const live = s.units.filter((u) => u.status !== 'retired');
     const ren = live.filter((u) => u.type === 'wind' || u.type === 'solar').reduce((a, u) => a + u.mw, 0);
     const bat = live.filter((u) => u.type === 'battery').reduce((a, u) => a + u.mw, 0);
+    if (s.tick % TICKS_PER_SEASON !== 0 || headroom(g) < 6) return;
     if (ren < peak * 1.4) {
       const nWind = live.filter((u) => u.type === 'wind').length, nSol = live.filter((u) => u.type === 'solar').length;
       build(g, nWind <= nSol ? 'wind' : 'solar') || build(g, nWind <= nSol ? 'solar' : 'wind');
@@ -187,6 +190,9 @@ export const buildEverything: Player = {
 
 interface PlanOpts {
   name: string;
+  /** Lead technology: saved up for and ordered when the deposit plus a year of payments are covered. */
+  anchor?: PlantType;
+  anchorFrom?: number; // earliest year
   firm: PlantType[]; // what to build for firm capacity, in order of preference
   energy: PlantType[]; // what to add for cheap energy when comfortable
   margin: number;
@@ -213,6 +219,7 @@ export function planner(o: PlanOpts): Player {
         if (debt > 0.3 * s.creditLimit) prem = 0.09;
         else if (debt > 0) prem = 0.06;
         else if (s.cash > 20) prem = 0;
+        if (o.anchor && !s.units.some((u) => u.type === o.anchor)) prem = Math.max(prem, 0.07);
         if (s.approval < 35) prem = Math.min(prem, -0.02);
         steerPrice(g, s.fair * (1 + prem));
       }
@@ -232,17 +239,24 @@ export function planner(o: PlanOpts): Player {
         for (const u of s.units) {
           if (u.status !== 'online') continue;
           const over = unitAgeYears(u) - u.life;
-          if (over > -0.5 && u.refurbs === 0 && o.refurbishCoal !== false && headroom(g) > 8) g.act({ kind: 'refurbish', unit: u.id });
+          if (over > -1 && seasonNo(t) % 4 === 0 && u.refurbs === 0 && o.refurbishCoal !== false && headroom(g) > 8) g.act({ kind: 'refurbish', unit: u.id });
         }
       }
       // --- conservation appeal when a cold spell is announced
       const cold = g.world.events.find((e) => e.kind === 'coldspell' && e.warn <= t && e.end > t);
       if (cold && t >= s.conservationCooldownUntil && t >= cold.start) g.act({ kind: 'conservation' });
-      // --- capacity planning (weekly)
+      // --- capacity planning (every 3 days)
       if (t % (TICKS_PER_DAY * 3) !== 0) return;
+      if (o.anchor && y >= (o.anchorFrom ?? 1)) {
+        const h = readyIn(g, o.anchor);
+        const short = shortfall(g, o.margin, h, h + 4);
+        const have = s.units.some((u) => u.type === o.anchor && u.status !== 'retired');
+        const building = s.units.some((u) => u.type === o.anchor && u.status === 'building');
+        if (!building && (short > -PLANTS[o.anchor].mw * 0.3 || !have) && build(g, o.anchor, 0, 0.8)) return;
+      }
       for (const type of o.firm) {
         const horizon = readyIn(g, type);
-        const short = shortfall(g, o.margin, Math.max(1, horizon - 2), horizon + 2);
+        const short = shortfall(g, o.margin, horizon, horizon + 2);
         if (short <= 0) continue;
         if (build(g, type, 1)) return;
       }
@@ -261,11 +275,11 @@ export function planner(o: PlanOpts): Player {
   };
 }
 
-export const sensible = planner({ name: 'sensible', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.15 });
-export const neverRaise = planner({ name: 'neverRaise', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.15, neverRaise: true });
-export const nuclearLed = planner({ name: 'nuclearLed', firm: ['nuclear', 'battery', 'pumped'], energy: ['solar', 'wind'], margin: 0.15 });
-export const hydroLed = planner({ name: 'hydroLed', firm: ['hydro', 'pumped', 'battery'], energy: ['wind', 'solar'], margin: 0.15 });
-export const thermalRenewable = planner({ name: 'thermalRenewable', firm: ['coal', 'gas'], energy: ['wind', 'solar', 'battery'], margin: 0.15 });
+export const sensible = planner({ name: 'sensible', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.04 });
+export const neverRaise = planner({ name: 'neverRaise', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.08, neverRaise: true });
+export const nuclearLed = planner({ name: 'nuclearLed', anchor: 'nuclear', anchorFrom: 2, firm: ['gas', 'battery'], energy: ['solar', 'wind'], margin: 0.08 });
+export const hydroLed = planner({ name: 'hydroLed', anchor: 'hydro', anchorFrom: 2, firm: ['pumped', 'battery'], energy: ['wind', 'solar'], margin: 0.08 });
+export const thermalRenewable = planner({ name: 'thermalRenewable', firm: ['coal', 'gas'], energy: ['wind', 'solar', 'battery'], margin: 0.08 });
 
 export const ALL: Player[] = [nothing, gasOnly, renewables, buildEverything, neverRaise, sensible, nuclearLed, hydroLed, thermalRenewable];
 export const TPY = TICKS_PER_YEAR;

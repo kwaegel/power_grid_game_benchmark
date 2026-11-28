@@ -43,7 +43,7 @@ function runOne(player: string, seed: number, mode: Mode): RunResult {
     if (firstLong === null && e.end - e.start >= 72) firstLong = u;
   }
   const endT = s.tick;
-  const endedInGasCrisis = !!s.ended && s.ended.reason !== 'charter' && g.world.events.some((e) => e.kind === 'gasshortage' && (e.mult ?? 1) >= 2 && endT >= e.start && endT <= e.end + 288);
+  const endedInGasCrisis = !!s.ended && s.ended.reason !== 'charter' && g.world.events.some((e) => e.kind === 'gasshortage' && (e.mult ?? 1) >= 2 && endT >= e.start && endT <= e.end + 144);
   return {
     endedInGasCrisis, hadLongCold: firstLong !== null,
     player, seed, outcome: s.ended?.reason ?? 'running', endYear: s.tick / TICKS_PER_YEAR,

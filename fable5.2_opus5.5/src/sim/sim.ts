@@ -1,6 +1,6 @@
 // The game simulation: state transitions for one hour, season and year rollovers, and player actions.
 import {
-  CHARTER_YEARS, MODES, Mode, P, PLANTS, PlantType, SEASON_NAMES, TICKS_PER_DAY, TICKS_PER_SEASON, TICKS_PER_YEAR,
+  CHARTER_YEARS, MODES, Mode, P, infl, PLANTS, PlantType, SEASON_NAMES, TICKS_PER_DAY, TICKS_PER_SEASON, TICKS_PER_YEAR,
 } from './params';
 import { LINES, NODES, START_PLANTS, distKm, nodeDef } from './map';
 import { SALT, hrand, strHash } from './rng';
@@ -158,17 +158,20 @@ export function plotsUsed(s: GameState, node: string): number {
   return s.units.filter((u) => u.node === node && u.status !== 'retired').length;
 }
 
-export function lineCost(km: number, mw: number): number {
-  return P.lineBaseCost + P.linePerKmPer100 * km * (mw / 100);
+export function lineCost(km: number, mw: number, t = 0): number {
+  return infl(t) * (P.lineBaseCost + P.linePerKmPer100 * km * (mw / 100));
 }
-export function upgradeCost(l: Line): number {
-  return P.lineUpgradeBase + P.lineUpgradePerKm * l.km;
+export function upgradeCost(l: Line, t = 0): number {
+  return infl(t) * (P.lineUpgradeBase + P.lineUpgradePerKm * l.km);
 }
-export function buryCost(l: Line): number {
-  return P.buryPerKm * l.km * Math.max(1, l.mw / 150);
+export function buryCost(l: Line, t = 0): number {
+  return infl(t) * P.buryPerKm * l.km * Math.max(1, l.mw / 150);
 }
-export function refurbishCost(u: Unit): number {
-  return PLANTS[u.type].cost * P.refurbishCostFrac * (u.mw / PLANTS[u.type].mw);
+export function refurbishCost(u: Unit, t = 0): number {
+  return infl(t) * PLANTS[u.type].cost * P.refurbishCostFrac * (u.mw / PLANTS[u.type].mw);
+}
+export function plantCost(type: PlantType, t = 0): number {
+  return PLANTS[type].cost * infl(t);
 }
 export function buildTicks(s: GameState, type: PlantType): number {
   const base = PLANTS[type].buildSeasons * TICKS_PER_SEASON;
@@ -513,7 +516,7 @@ export class Game {
     let cap = 0;
     for (const v of s.units) {
       if (v === u || v.status !== 'online' || t < v.tripUntil || t < v.maintUntil) continue;
-      const f = v.type === 'wind' || v.type === 'solar' ? 0.15 : v.type === 'hydro' ? Math.min(1, v.stored / (v.mw * 12)) : 1;
+      const f = v.type === 'wind' || v.type === 'solar' ? 0.15 : v.type === 'hydro' ? Math.min(1, v.stored / (v.mw * 12)) : v.type === 'battery' ? 0.2 : v.type === 'pumped' ? 0.5 : 1;
       cap += v.mw * f;
     }
     cap += this.world.neighbour(t).avail * P.interconnectorMW;
@@ -563,7 +566,7 @@ export class Game {
     const gasCost = (r.gasMWh * r.gasPrice) / 1e6;
     if (gasCost > 0) this.cashItem('Gas fuel', -gasCost);
     s.stats.gasSpend += gasCost;
-    const nucCost = (r.nuclearMWh * PLANTS.nuclear.runCost) / 1e6;
+    const nucCost = (r.nuclearMWh * PLANTS.nuclear.runCost * infl(t)) / 1e6;
     if (nucCost > 0) this.cashItem('Nuclear fuel', -nucCost);
     const imp = (r.imports * r.importPrice) / 1e6;
     if (imp > 0) this.cashItem('Imports', -imp);
@@ -572,14 +575,14 @@ export class Game {
     for (const u of s.units) {
       if (u.status === 'retired' || u.status === 'building') continue;
       const k = u.status === 'mothballed' ? P.mothballUpkeepFrac : 1;
-      upkeep += (PLANTS[u.type].upkeep * (u.mw / PLANTS[u.type].mw) * k) / TICKS_PER_YEAR;
+      upkeep += infl(t) * (PLANTS[u.type].upkeep * (u.mw / PLANTS[u.type].mw) * k) / TICKS_PER_YEAR;
     }
     this.cashItem('Upkeep', -upkeep);
     const extraCrews = Math.max(0, s.crews - 1);
-    if (extraCrews) this.cashItem('Repair crews', (-extraCrews * P.crewCostPerYear) / TICKS_PER_YEAR);
-    if (s.vegetation) this.cashItem('Vegetation budget', -P.vegetationCostPerYear / TICKS_PER_YEAR);
+    if (extraCrews) this.cashItem('Repair crews', (-extraCrews * P.crewCostPerYear * infl(t)) / TICKS_PER_YEAR);
+    if (s.vegetation) this.cashItem('Vegetation budget', -P.vegetationCostPerYear * infl(t) / TICKS_PER_YEAR);
     const retainers = s.consumers.filter((c) => c.active && c.interruptible).length;
-    if (retainers) this.cashItem('Interruptible retainers', (-retainers * P.interruptibleRetainer) / TICKS_PER_YEAR);
+    if (retainers) this.cashItem('Interruptible retainers', (-retainers * P.interruptibleRetainer * infl(t)) / TICKS_PER_YEAR);
     // interest
     const debt = creditUsed(s);
     if (debt > 0) {
@@ -603,7 +606,7 @@ export class Game {
     const coalMW = s.units.filter((u) => u.type === 'coal' && u.status === 'online').reduce((a, u) => a + u.mw, 0);
     const amt = Math.min(target - s.coalStock, coalMW * P.coalDeliveryDays);
     s.coalStock += amt;
-    this.cashItem('Coal fuel', (-amt * P.coalPrice) / 1e6);
+    this.cashItem('Coal fuel', (-amt * P.coalPrice * infl(t)) / 1e6);
   }
 
   coalDaysHeld(): number {
@@ -861,7 +864,7 @@ export class Game {
         if (c && !c.active) return fail('That town is not connected yet.');
         if (!spec.allowed(def.traits, def.kind === 'town')) return fail(`${spec.name} cannot be built at ${def.name}.`);
         if (plotsUsed(s, a.node) >= def.plots) return fail(`No free plot at ${def.name}.`);
-        const cost = spec.cost;
+        const cost = plantCost(a.type, s.tick);
         const deposit = cost * P.constructionDeposit;
         if (s.cash - deposit < -s.creditLimit) return fail('Not enough cash or credit for the deposit.');
         const u = mkUnit(s, a.type, a.node, 'building');
@@ -906,7 +909,7 @@ export class Game {
       case 'refurbish': {
         const u = unit(a.unit);
         if (!u || (u.status !== 'online' && u.status !== 'mothballed')) return fail('That plant cannot be refurbished now.');
-        const cost = refurbishCost(u);
+        const cost = refurbishCost(u, s.tick);
         if (s.cash - cost < -s.creditLimit) return fail('Not enough cash or credit.');
         this.cashItem('Construction', -cost);
         u.status = 'refurbishing';
@@ -917,8 +920,8 @@ export class Game {
       case 'winterise': {
         const u = unit(a.unit);
         if (!u || u.winterised || u.status === 'retired') return fail('Cannot winterise that.');
-        if (s.cash - P.winteriseCost < -s.creditLimit) return fail('Not enough cash or credit.');
-        this.cashItem('Hardening', -P.winteriseCost);
+        if (s.cash - P.winteriseCost * infl(s.tick) < -s.creditLimit) return fail('Not enough cash or credit.');
+        this.cashItem('Hardening', -P.winteriseCost * infl(s.tick));
         u.winterised = true;
         return ok(`${u.name} winterised.`);
       }
@@ -945,7 +948,7 @@ export class Game {
         if (km > P.lineRangeKm) return fail(`Too far (${km.toFixed(0)} km; range is ${P.lineRangeKm} km).`);
         if (s.lines.some((l) => (l.a === a.a && l.b === a.b) || (l.a === a.b && l.b === a.a))) return fail('There is already a line there. Upgrade it instead.');
         const mw = Math.max(50, Math.min(400, a.mw));
-        const cost = lineCost(km, mw);
+        const cost = lineCost(km, mw, s.tick);
         if (s.cash - cost < -s.creditLimit) return fail('Not enough cash or credit.');
         this.cashItem('Lines', -cost);
         s.lines.push(mkLine('L' + s.nextLineId++, a.a, a.b, mw, s.tick));
@@ -955,7 +958,7 @@ export class Game {
         const l = s.lines.find((x) => x.id === a.line);
         if (!l) return fail('No such line.');
         if (l.mw >= 450) return fail('That line is already at its maximum.');
-        const cost = upgradeCost(l);
+        const cost = upgradeCost(l, s.tick);
         if (s.cash - cost < -s.creditLimit) return fail('Not enough cash or credit.');
         this.cashItem('Lines', -cost);
         l.mw += P.lineUpgradeStep;
@@ -964,7 +967,7 @@ export class Game {
       case 'buryLine': {
         const l = s.lines.find((x) => x.id === a.line);
         if (!l || l.buried) return fail('Cannot bury that line.');
-        const cost = buryCost(l);
+        const cost = buryCost(l, s.tick);
         if (s.cash - cost < -s.creditLimit) return fail('Not enough cash or credit.');
         this.cashItem('Hardening', -cost);
         l.buried = true;
@@ -989,8 +992,8 @@ export class Game {
         const def = nodeDef(a.node);
         if (!def.traits.includes('river')) return fail('Flood walls are for river sites.');
         if (s.floodWalls.includes(a.node)) return fail('Already walled.');
-        if (s.cash - P.floodWallCost < -s.creditLimit) return fail('Not enough cash or credit.');
-        this.cashItem('Hardening', -P.floodWallCost);
+        if (s.cash - P.floodWallCost * infl(s.tick) < -s.creditLimit) return fail('Not enough cash or credit.');
+        this.cashItem('Hardening', -P.floodWallCost * infl(s.tick));
         s.floodWalls.push(a.node);
         return ok(`Flood wall built at ${def.name}.`);
       }

@@ -50,7 +50,7 @@ export function storageEff(u: Unit): number {
 /** Release price of a hydro reservoir by level: nearly free when nearly full, expensive when low. */
 export function hydroReleasePrice(u: Unit): number {
   const level = u.energy > 0 ? u.stored / u.energy : 0;
-  const base = level > 0.96 ? 0.5 : 2 + 150 * Math.pow(1 - level, 1.6);
+  const base = level > 0.96 ? 0.5 : 2 + 220 * Math.pow(1 - level, 1.4);
   return base * (1 + 0.7 * u.savePref);
 }
 

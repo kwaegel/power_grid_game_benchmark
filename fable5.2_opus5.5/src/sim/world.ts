@@ -3,7 +3,7 @@
 // so player actions can never change it, and it can be regenerated exactly from (seed, mode).
 import { Stream, SALT, hnormal, hrand } from './rng';
 import {
-  MODES, Mode, P, TICKS_PER_DAY, TICKS_PER_SEASON, DAYS_PER_SEASON, SEASONS_PER_YEAR,
+  MODES, Mode, P, infl, TICKS_PER_DAY, TICKS_PER_SEASON, DAYS_PER_SEASON, SEASONS_PER_YEAR,
 } from './params';
 import { NODES } from './map';
 
@@ -207,7 +207,7 @@ export class World {
         major = true;
       }
       // Wildfire, late summer
-      const pW = Math.min(0.5, (0.1 + 0.022 * ey) * freq * (inDrought ? 1.6 : 1));
+      const pW = Math.min(0.5, (0.04 + 0.025 * ey) * freq * (inDrought ? 1.6 : 1));
       const rW = ws.next();
       const wx = ws.range(15, 90), wy = ws.range(8, 55), wr = ws.range(9, 16);
       const wFrom = t0 + ws.int(3, 5) * TICKS_PER_DAY + ws.int(8, 16), wLen = ws.int(12, 40);
@@ -342,7 +342,7 @@ export class World {
     for (let d = 0; d < DAYS_PER_SEASON; d++) {
       this.gasX = 0.88 * this.gasX + 0.04 * this.fs.normal();
       const tDay = t0 + d * TICKS_PER_DAY;
-      let price = P.gasBase * Math.exp(this.gasX) * (sIdx === 3 ? 1 + P.gasWinterPremium : sIdx === 1 ? 0.95 : 1);
+      let price = infl(tDay) * P.gasBase * Math.exp(this.gasX) * (sIdx === 3 ? 1 + P.gasWinterPremium : sIdx === 1 ? 0.95 : 1);
       for (const e of this.events) if (e.kind === 'gasshortage' && tDay >= e.start && tDay < e.end) price *= e.mult ?? 1;
       this.gasDaily.push(price);
     }
@@ -382,7 +382,7 @@ export class World {
       const town = es.pick(['millbrook', 'ashford', 'fernhollow', 'kilnworks']);
       const at = t0 + es.int(0, TICKS_PER_SEASON - 8);
       const len = es.int(2, 6);
-      if (r < 0.18 * freq) this.add({ kind: 'squirrel', start: at, end: at + len, warn: at, severity: 1, target: town });
+      if (r < Math.min(0.3, (0.04 + 0.014 * ey) * freq)) this.add({ kind: 'squirrel', start: at, end: at + len, warn: at, severity: 1, target: town });
     }
     // Eclipse: fixed date, year 7 summer, day 3 noon
     if (s === 6 * 4 + 1) {
@@ -408,7 +408,7 @@ export class World {
   neighbour(t: number): { price: number; avail: number; exportPrice: number } {
     this.ensure(t);
     const temp = this.temp[t];
-    let price = P.importBase * (1 + 0.035 * Math.max(0, 5 - temp)) * (1 + 0.02 * Math.max(0, temp - 27));
+    let price = infl(t) * P.importBase * (1 + 0.035 * Math.max(0, 5 - temp)) * (1 + 0.02 * Math.max(0, temp - 27));
     let avail = 1;
     if (this.stillCold[t]) {
       price *= 3;
@@ -422,7 +422,7 @@ export class World {
       avail = Math.min(avail, 0.7);
     }
     // gas price feeds the neighbour too
-    price *= 0.6 + 0.4 * (this.gasPrice(t) / P.gasBase);
+    price *= 0.6 + 0.4 * (this.gasPrice(t) / (P.gasBase * infl(t)));
     for (const e of this.eventsAt(t)) if (e.kind === 'neighbour') avail = Math.min(avail, e.mult ?? 0);
     // Electrification later in the run makes the neighbour tighter as well
     const year = Math.floor(t / (TICKS_PER_SEASON * 4)) + 1;

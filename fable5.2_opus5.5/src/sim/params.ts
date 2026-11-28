@@ -36,37 +36,37 @@ const any = () => true;
 
 export const PLANTS: Record<PlantType, PlantSpec> = {
   coal: {
-    name: 'Coal', mw: 200, energy: 0, cost: 9, buildSeasons: 6, upkeep: 1.0, runCost: 20,
-    rampFrac: 0.1, minFrac: 0.4, life: 30, tripPerHour: 0.0006, needsMaintenance: true, thermal: true, allowed: any,
+    name: 'Coal', mw: 200, energy: 0, cost: 9, buildSeasons: 6, upkeep: 1.8, runCost: 24,
+    rampFrac: 0.1, minFrac: 0.4, life: 30, tripPerHour: 0.00015, needsMaintenance: true, thermal: true, allowed: any,
   },
   gas: {
-    name: 'Gas', mw: 100, energy: 0, cost: 2.5, buildSeasons: 2, upkeep: 0.25, runCost: 48,
-    rampFrac: 1, minFrac: 0, life: 25, tripPerHour: 0.0005, needsMaintenance: true, thermal: true, allowed: any,
+    name: 'Gas', mw: 100, energy: 0, cost: 2.5, buildSeasons: 2, upkeep: 0.45, runCost: 48,
+    rampFrac: 1, minFrac: 0, life: 25, tripPerHour: 0.0002, needsMaintenance: true, thermal: true, allowed: any,
   },
   nuclear: {
-    name: 'Nuclear', mw: 300, energy: 0, cost: 30, buildSeasons: 12, upkeep: 2.4, runCost: 6,
+    name: 'Nuclear', mw: 300, energy: 0, cost: 24, buildSeasons: 12, upkeep: 4.32, runCost: 6,
     rampFrac: 0.05, minFrac: 0.8, life: 40, tripPerHour: 0.0003, needsMaintenance: true, thermal: true,
     allowed: (t, town) => !town && (t.includes('coast') || t.includes('river')),
   },
   hydro: {
-    name: 'Hydro dam', mw: 120, energy: 7000, cost: 10, buildSeasons: 8, upkeep: 0.4, runCost: 0,
+    name: 'Hydro dam', mw: 120, energy: 7000, cost: 10, buildSeasons: 8, upkeep: 0.72, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 60, tripPerHour: 0.0002, needsMaintenance: true, thermal: false,
     allowed: (t) => t.includes('river'),
   },
   wind: {
-    name: 'Wind farm', mw: 100, energy: 0, cost: 5, buildSeasons: 3, upkeep: 0.3, runCost: 0,
+    name: 'Wind farm', mw: 100, energy: 0, cost: 5, buildSeasons: 3, upkeep: 0.54, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 22, tripPerHour: 0.0001, needsMaintenance: false, thermal: false, allowed: any,
   },
   solar: {
-    name: 'Solar farm', mw: 100, energy: 0, cost: 3, buildSeasons: 2, upkeep: 0.15, runCost: 0,
+    name: 'Solar farm', mw: 100, energy: 0, cost: 3, buildSeasons: 2, upkeep: 0.27, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 25, tripPerHour: 0.00005, needsMaintenance: false, thermal: false, allowed: any,
   },
   battery: {
-    name: 'Battery', mw: 50, energy: 200, cost: 3, buildSeasons: 1, upkeep: 0.1, runCost: 0,
+    name: 'Battery', mw: 50, energy: 200, cost: 3, buildSeasons: 1, upkeep: 0.18, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 15, tripPerHour: 0.0001, needsMaintenance: false, thermal: false, allowed: any,
   },
   pumped: {
-    name: 'Pumped storage', mw: 100, energy: 800, cost: 9, buildSeasons: 8, upkeep: 0.3, runCost: 0,
+    name: 'Pumped storage', mw: 100, energy: 800, cost: 9, buildSeasons: 8, upkeep: 0.54, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 60, tripPerHour: 0.0001, needsMaintenance: false, thermal: false,
     allowed: (t) => t.includes('hill'),
   },
@@ -79,7 +79,7 @@ export const P = {
   startFair: 60,
 
   // Demand
-  growthPerYear: 0.06,
+  growthPerYear: 0.05,
   growthSpread: 0.015, // per-town per-year jitter (std dev)
   coldThreshold: 5,
   coldPerDeg: 0.02,
@@ -90,8 +90,8 @@ export const P = {
   elasticityRef: 60,
   demandNoise: 0.025,
   electrifyStartYear: 9,
-  electrifyWinterPerYear: 0.035, // extra winter demand per year after start
-  electrifyEveningPerYear: 0.03, // extra evening-peak sharpening per year after start
+  electrifyWinterPerYear: 0.007, // extra winter demand per year after start
+  electrifyEveningPerYear: 0.007, // extra evening-peak sharpening per year after start
   conservationCut: 0.05,
   conservationApprovalCost: 1,
 
@@ -132,7 +132,8 @@ export const P = {
   spillCost: 0.01,
 
   // Fair price & approval
-  fairDriftPerYear: 0.015,
+  fairDriftPerYear: 0.025,
+  inflation: 0.025, // all costs rise this much per year (added rule, see NOTES.md)
   fairFuelLagSeasons: 3, // time constant for following fuel costs
   fairFuelWeight: 0.35,
   priceAbovePerSeason: 45, // approval per season per 100% above fair
@@ -162,11 +163,16 @@ export const P = {
   gasBase: 48,
   gasWinterPremium: 0.15,
   gasCrisisMult: 3,
-  coalPrice: 20,
+  coalPrice: 24,
   importBase: 62,
   exportFrac: 0.5,
   interconnectorMW: 80,
 };
+
+/** Cost multiplier for general inflation at tick t. */
+export function infl(t: number): number {
+  return Math.pow(1 + P.inflation, t / TICKS_PER_YEAR);
+}
 
 export type Mode = 'cosy' | 'standard' | 'stormy';
 export interface ModeSpec {

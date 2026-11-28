@@ -16,7 +16,7 @@ const WINTER = [0.58, 0.55, 0.54, 0.54, 0.56, 0.62, 0.74, 0.84, 0.82, 0.76, 0.73
 const SUMMER = [0.58, 0.55, 0.53, 0.53, 0.54, 0.58, 0.65, 0.72, 0.76, 0.8, 0.84, 0.88, 0.9, 0.92, 0.93, 0.93, 0.92, 0.9, 0.88, 0.86, 0.82, 0.75, 0.68, 0.62];
 const SHOULDER = WINTER.map((w, i) => 0.6 * w + 0.4 * SUMMER[i]);
 const PROFILES = [SHOULDER, SUMMER, SHOULDER, WINTER];
-const SEASON_FACTOR = [0.8, 0.84, 0.82, 1.0];
+const SEASON_FACTOR = [0.74, 0.78, 0.76, 1.0];
 const FACTORY = Array.from({ length: 24 }, (_, h) => (h >= 6 && h <= 21 ? 1.0 : 0.9));
 
 export function tempFactor(temp: number): number {
@@ -30,7 +30,7 @@ export function priceRef(t: number): number {
 export function electrification(t: number, hour: number, sIdx: number): number {
   const y = yearOf(t) + (t % TICKS_PER_YEAR) / TICKS_PER_YEAR - P.electrifyStartYear;
   if (y <= 0) return 1;
-  let f = 1 + 0.01 * y;
+  let f = 1 + 0.005 * y;
   if (sIdx === 3) f += P.electrifyWinterPerYear * y;
   if (hour >= 17 && hour <= 21) f += P.electrifyEveningPerYear * y * (sIdx === 3 ? 1.5 : 0.6);
   return f;
@@ -165,7 +165,7 @@ export function unitAgeYears(u: Unit): number {
 export function tripProb(state: GameState, world: World, u: Unit, t: number): number {
   const spec = PLANTS[u.type];
   const over = Math.max(0, unitAgeYears(u) - u.life);
-  let p = spec.tripPerHour * (1 + 0.6 * Math.pow(over, 1.5));
+  let p = spec.tripPerHour * (1 + 1.2 * Math.pow(over, 1.5));
   if (u.maintRiskYear === yearOf(t)) p *= 2.5;
   const temp = world.temp[t];
   if (!u.winterised && spec.thermal) {
