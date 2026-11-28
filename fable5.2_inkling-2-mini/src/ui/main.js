@@ -25,7 +25,7 @@ const dateEl = $('date');
 const clockEl = $('clock');
 const cashEl = $('cash');
 const approvalEl = $('approval');
-const priceEl = $('price');
+const priceInput = $('price-input');
 const causeEl = $('cause');
 const advisorEl = $('advisor');
 const outlookEl = $('outlook');
@@ -62,6 +62,7 @@ function say(text, kind = 'info') {
 }
 function renderAdvisor() {
   advisorEl.innerHTML = advisorLog.map(m => `<div class="msg ${m.kind}">${escapeHtml(m.text)}</div>`).join('');
+  advisorEl.scrollTop = advisorEl.scrollHeight;
 }
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
@@ -273,7 +274,7 @@ function renderTopBar() {
   approvalEl.textContent = Math.round(st.approval);
   approvalEl.title = approvalBreakdownText(st);
   approvalEl.style.color = st.approval < 20 ? '#c85a5a' : st.approval < 35 ? '#e09a6b' : '#2d6a4f';
-  priceEl.textContent = `$${st.retailPrice.toFixed(0)}/MWh`;
+  if (priceInput && document.activeElement !== priceInput) priceInput.value = Math.round(st.retailPrice);
   if (causeEl) {
     if (st.shortfallCause) {
       causeEl.textContent = `Short: ${st.shortfallCause}`;
@@ -510,7 +511,7 @@ function tick() {
   const g = game.game;
   if (g) {
 
-  if (!game.paused && !g.lost) {
+  if (!game.paused && !g.lost && !g.result) {
     const sps = SPEED_MULT[game.speed] || 4;
     acc += (Date.now() - game.lastFrame) / 1000 * sps;
     let steps = Math.floor(acc);
@@ -641,6 +642,14 @@ $('import-file').addEventListener('change', (e) => {
   if (f) importSave(f);
   e.target.value = '';
 });
+if (priceInput) {
+  priceInput.addEventListener('change', () => {
+    const v = parseFloat(priceInput.value);
+    if (!Number.isFinite(v) || v < 5) { priceInput.value = game.game ? Math.round(game.game.retailPrice) : 60; return; }
+    if (game.game) { game.game.setPrice(v); }
+    renderTopBar();
+  });
+}
 $('b-pause').addEventListener('click', () => { game.paused = !game.paused; updateSpeedButtons(); });
 $('b-1').addEventListener('click', () => { game.paused = false; game.speed = 1; updateSpeedButtons(); });
 $('b-2').addEventListener('click', () => { game.paused = false; game.speed = 2; updateSpeedButtons(); });

@@ -21,6 +21,12 @@
   header .pill.cash { color: #2d6a4f; font-weight: 600; }
   header .pill.approval { min-width: 60px; text-align: center; font-weight: 600; }
   header .pill.price { min-width: 80px; text-align: center; }
+  header .price-ctl { display: flex; align-items: center; gap: 5px; padding: 4px 12px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); }
+  header .price-ctl input { width: 58px; border: none; background: transparent; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ink); }
+  header .price-ctl input::-webkit-outer-spin-button, header .price-ctl input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  header .price-ctl input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+  header .price-ctl input:focus { outline: none; }
+  header .price-ctl .price-unit { color: var(--muted); font-size: 12px; }
   header .spacer { flex: 1; }
   button, .btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 12px; font-size: 13px; cursor: pointer; color: var(--ink); }
   button:hover, .btn:hover { background: var(--border); }
@@ -93,7 +99,11 @@
   <div class="spacer"></div>
   <div class="pill cash" id="cash">$0</div>
   <div class="pill approval" id="approval">65</div>
-  <div class="pill price" id="price">$60/MWh</div>
+  <div class="price-ctl" title="Retail price — changeable at any time">
+    <span class="price-unit">$</span>
+    <input id="price-input" type="number" min="5" max="500" step="5" value="60" aria-label="Retail price in dollars per MWh">
+    <span class="price-unit">/MWh</span>
+  </div>
   <div class="pill cause" id="cause" style="display:none; background:#f6e3dc; border-color:#e0705a; color:#a8442c;"></div>
 </header>
 <main>

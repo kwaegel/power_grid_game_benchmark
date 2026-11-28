@@ -795,6 +795,7 @@ export class Game {
   // Main tick
   // ------------------------------------------------------------------
   tickOne() {
+    if (this.result) return this.getState();
     const t = this.tick;
     const active = this._activeEvents(t);
     const effects = this._eventEffects(active);
