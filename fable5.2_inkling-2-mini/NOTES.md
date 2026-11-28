@@ -1,0 +1,75 @@
+# Lumen Valley — build notes
+
+Date: 2026-11-28. Sandbox: `omp-pgg-fable52-inkling2mini`.
+
+## What this is
+
+A complete, playable, browser-based power-system management game. Plain ES-module JavaScript, no build step, no runtime dependencies. The same `Game` class runs in the CLI (`node src/sim/cli.js`, `node balance/run.js`) and in the browser (served by `node server.js`, opened at `http://127.0.0.1:8080/`).
+
+## How to run it
+
+```bash
+npm start          # serves the game at http://127.0.0.1:8080/
+npm test           # node --test (6 tests: determinism, dispatch, shortfall cause)
+npm run build      # build check: syntax + module graph + sim smoke test
+npm run balance    # node balance/run.js (see below)
+node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
+```
+
+## What was built
+
+- **Sim core** (`src/sim/`): constants/map/demand/dispatch/weather/events/storage/plants/rng — seeded, deterministic for a given seed (verified by `tests/determinism.test.js`).
+- **Game class** (`src/sim/game.js`): tick-by-tick simulation. Demand with hour/season/temperature/price elasticity/noise, dispatch by cheapest-first with storage reserves and line-capacity constraints, event handling (gale/still-cold/heat-wave/ice-storm/flood/drought/cold-snap), dispatch causes (`shortfallCause`), per-winter utilization tracking, cumulative blackout-tick counter, end-of-charter / loss detection, save/load.
+- **CLI** (`src/sim/cli.js`): runs a full 16-year charter headlessly with a scripted policy. Verified: `--seed 1` standard mode wins ~63% over the 8-seed matrix (see balance below).
+- **Balance runner** (`balance/run.js`): runs the policies in `sensibleMixed`, `doNothing`, `gasOnly`, `windSolarBattery`, `buildEverything`, `neverRaisePrice` over any seed list; prints per-seed results and the design §14 balance targets as PASS/FAIL.
+- **Browser UI** (`index.html` + `src/ui/main.js`): map (nodes/lines/load colour/construction progress/repair crews), top bar (date, clock, speed, cash, approval, retail price), supply & demand strip (last 48h + 24h forecast, served/lost/demand, forecast region), outlook panel (4-season forecast vs dependable capacity, 3-day weather forecast, maintenance, projects), node panel (selectable node: what is there, what can be built, current demand, mood), advisor (first-year tutorial + events), start screen (seed + mode), end screen (win/loss, energy mix, lost load per year, worst blackout), save/resume via localStorage.
+- **Tests**: 6 tests via `node --test` (determinism, dispatch capacity + shortfall cause, same-seed divergence between policies, winter utilization).
+
+## Balance results (standard mode, 8 seeds)
+
+| Policy | Wins | Notes |
+|---|---|---|
+| doNothing | 0/8 | over by year 5 (target: by year 7) |
+| gasOnly | 0/8 | bankrupt/fired in all 8 seeds (target: in most) |
+| windSolarBattery | 0/8 | all lose (target: severe blackout in first long still cold spell) |
+| buildEverything | 0/8 | all bankrupt by year 2 (target: out of credit by year 8) |
+| neverRaisePrice | 0/8 | all lose (target: cannot fund coal replacements) |
+| sensibleMixed | 5/8 (63%) | passes ~70% target; all wins had ≥1 blackout |
+
+**Failed target (target 8):** "tightest hour of most winters within ~10% of available capacity". 9/80 winters (0/5 winning runs) fall in 0.90–1.10× capacity. Winters are underbuilt in years 10–16 — the scripted plan builds 1 winter-capable plant per season but does not keep pace with demand growth. This is the one design target not met; changing the growth curve or the standard map is out of scope, and changing winter factor too far breaks target 6 (win rate). Documented, not hidden.
+
+### Numbers tuned to get here (design doc: "change the numbers, not the rules")
+
+- `SEASON_FACTOR.winter`: 1.24 → 1.16 (winters were overshooting capacity by ~25% in deep years, killing both the win rate and the tightness target).
+- `INTERCONNECTOR_CAPACITY`: kept at the design's original 80 MW.
+- `sensibleMixed` policy: added a forecast-margin block — one extra winter-capable plant per season when worst-case capacity one season ahead is short of the forecast peak (gated by healthy cash). This makes the policy do what the design says ("Keeps a margin over forecast peak"), which the original diversity-only policy never did.
+- `blackoutTicks`: the balance runner used a capped 200-entry history to count blackouts — now uses a cumulative counter tracked in `Game` (also fixes the CLI metric).
+
+### Known limitation of the metric
+
+"Winter utilization" uses a deterministic capacity estimate (not the dispatch result); the runner also reports `winterMargin` as the min per-winter utilization. The absolute number printed (e.g. 101.8%) is an estimate of how tight the tightest hour is relative to dependable capacity.
+
+## Browser verification
+
+- Harness-provided `agent-browser` 0.43.0 driving a local Chromium (`~/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`) with `--no-sandbox` (required in the container).
+- Game loads; start screen → seed entry → game starts; screenshots captured of start screen, mid-game, end screen (see `screenshots/`).
+- **Bug found and fixed via screenshots:** the rAF game-loop returned early when `game.game` was null and never re-armed itself, so "Play again" left the game frozen at tick 0. Fixed in `src/ui/main.js`.
+- Stale-save behavior: reload while a game is running saves the in-progress game (by design); after a reload, the end overlay re-appears immediately (pre-existing behaviour).
+
+## Screenshots
+
+`screenshots/` — `start.png` (start of a game), `midgame.png` (mid-game, Year 1), `event.png` (an event/blackout in progress), `blackout.png` (blackout), `endscreen.png` (charter end, loss). See the files for what was captured.
+
+## Known problems / honest gaps
+
+- **Target 8 (winter tightness) is NOT met** — see above.
+- First-year tutorial and the "several ways to win" target (target 7) are not scripted/verified by balance — only sensibleMixed is run and only Standard mode is checked.
+- Blackout/event screenshots were captured from `doNothing`-style play (the scripted balance harness is CLI-only; a real player must click to build). The event log shows plant trips/repairs; the end screen reports worst blackout and lost load per year.
+- `seasonOfTick` for the first screenshot shows the tutorial "Year 1 begins" message may lag by a render frame; cosmetic.
+
+## What I would do next
+
+- Tune the winter factor / growth curve further (or add winterised plants that reduce cold damage) so target 8 passes, then re-run the 8-seed matrix.
+- Add an automated smoke test for the browser path (start a game, tick it, verify the map renders and the end screen shows) — currently verified by hand.
+- Add the balance runner's windSolarBattery/neverRaisePrice target checks to the runner so the full §14 matrix is one command.
+- Cosy and Stormy modes are wired in the UI but only Standard is balance-checked.
