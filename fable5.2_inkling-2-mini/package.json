@@ -1,0 +1,15 @@
+{
+  "name": "lumen-valley",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Lumen Valley - a cosy power system management game",
+  "scripts": {
+    "start": "node server.js",
+    "serve": "node server.js",
+    "build": "node scripts/build.js",
+    "test": "node --test tests/",
+    "balance": "node balance/run.js",
+    "sim": "node src/sim/cli.js"
+  }
+}
