@@ -144,13 +144,13 @@ There are no other rule changes. Everything else is a number.
 |---|---|---|---|
 | 1a | Does nothing: first blackout in years 3–4 | 61% in years 3–4; 36% earlier (100) | Pass, but borderline (bar set at 60%) |
 | 1b | Does nothing: run over by year 7 | 100% (100) | Pass |
-| 2 | Gas only: does well early, then bankrupt or fired during a gas crisis in most seeds | 97% fail; 68% during or within a season after a gas crisis; only 4% fail before year 7 (100) | Pass |
+| 2 | Gas only: does well early, then bankrupt or fired during a gas crisis in most seeds | 98% fail; 69% during or within a season after a gas crisis; only 4% fail before year 7 (100) | Pass |
 | 3 | Wind, solar and batteries: comfortable summers; severe blackout in the first long still cold spell | 85% lose ≥ 300 MWh in their first ≥ 3-day cold spell; mean summer unserved 105 MWh per run (91 runs that reached one) | Pass |
 | 4 | Builds everything: out of credit before year 8 | 99% bankrupt before year 8 (100) | Pass |
 | 5 | Never raises the price: cannot fund replacements | 0% finish; 96% bankrupt (100). They do start a replacement coal plant but cannot pay for it | Pass |
-| 6 | Sensible mixed plan: ~70% complete, usually with a blackout | **99% complete**; 92% of completions had at least one blackout (100) | **Miss** |
-| 7 | Several ways to win; no plant type in every win | Nuclear-led 92%, hydro-and-storage-led 43%, thermal-and-renewable 96% complete; no type was built in every winning run (330 wins) | Pass |
-| 8 | Close calls: tightest winter hour within ~10% of available capacity in most winters (winning runs) | 50% of 5,280 winters | Pass, but borderline |
+| 6 | Sensible mixed plan: ~70% complete, usually with a blackout | **98% complete**; 91% of completions had at least one blackout (100) | **Miss** |
+| 7 | Several ways to win; no plant type in every win | Nuclear-led 93%, hydro-and-storage-led 47%, thermal-and-renewable 95% complete; no type was built in every winning run (333 wins) | Pass |
+| 8 | Close calls: tightest winter hour within ~10% of available capacity in most winters (winning runs) | 50% of 5,328 winters, a hair under the "more than half" bar | **Miss by a hair** (it passed at exactly 50% before the joiner towns moved; see below) |
 
 ### Other modes
 
@@ -178,6 +178,19 @@ Next things to try:
 - Making the planner fallible, for example with a plan that only reviews yearly.
 
 ## What changed after looking at screenshots
+
+### Second pass, after play-testing feedback
+- **The map was cramped.** Icons and labels overlapped, worst at 1280×800. Fixes:
+  - The map fills the canvas, with independent horizontal and vertical scales (within 25% of each other).
+  - Node art scales with the map, down to 62%.
+  - Site plots are spread further apart, and each town's own plot sits beside its houses rather than under its label.
+  - Labels are drawn last, above clouds and night shading. Labels that would overlap are nudged sideways or down.
+  - The joiner towns (Brightwater, Little Haven, Quarry Works) are moved a few km further from their neighbours. Their hook lines got slightly longer, which moved the balance numbers by a percent or so.
+- **The top bar overflowed below about 1300 px**, cutting off Menu. The brand name and clock hide at narrower widths.
+- **The advisor bubble** is wider and shorter, and the map reserves a band for it at the bottom.
+- **The tutorial got stuck.** If the player ran the clock before reaching "run the clock", the first warning came and went, and Otto then waited for a second one. Steps whose goal is already met now show Next, or advance on their own in the case of the warning step.
+
+### First pass
 
 - **Horizontal overflow.** The page scrolled sideways at 1440 px because the top bar was too wide. I compacted the date and price chips and made the grids `minmax(0, 1fr)`.
 - **Gas colour.** Gas and unserved energy were both pink in the strip. Gas is now orange, storage is lilac, and unserved demand is red hatching.

@@ -51,9 +51,9 @@ export const NODES: NodeDef[] = [
   { id: 'sunnyflats', name: 'Sunny Flats', kind: 'site', x: 24, y: 53, traits: ['plain'], plots: 3 },
   { id: 'gullcove', name: 'Gull Cove', kind: 'site', x: 93, y: 24, traits: ['coast'], plots: 3 },
   // Joiners (connection requests)
-  { id: 'brightwater', name: 'Brightwater', kind: 'town', x: 9, y: 52, traits: ['town'], plots: 1, basePeak: 28, future: true, hookTo: 'sunnyflats', hookMW: 90 },
-  { id: 'quarryworks', name: 'Quarry Works', kind: 'factory', x: 90, y: 7, traits: ['town'], plots: 0, basePeak: 32, future: true, hookTo: 'windyridge', hookMW: 90 },
-  { id: 'littlehaven', name: 'Little Haven', kind: 'town', x: 94, y: 52, traits: ['town'], plots: 1, basePeak: 24, future: true, hookTo: 'fernhollow', hookMW: 80 },
+  { id: 'brightwater', name: 'Brightwater', kind: 'town', x: 7, y: 59, traits: ['town'], plots: 1, basePeak: 28, future: true, hookTo: 'sunnyflats', hookMW: 90 },
+  { id: 'quarryworks', name: 'Quarry Works', kind: 'factory', x: 93, y: 6, traits: ['town'], plots: 0, basePeak: 32, future: true, hookTo: 'windyridge', hookMW: 90 },
+  { id: 'littlehaven', name: 'Little Haven', kind: 'town', x: 93, y: 59, traits: ['town'], plots: 1, basePeak: 24, future: true, hookTo: 'fernhollow', hookMW: 80 },
   { id: 'dovecote', name: 'Dovecote', kind: 'town', x: 64, y: 57, traits: ['town'], plots: 1, basePeak: 22, future: true, hookTo: 'kilnworks', hookMW: 80 },
 ];
 

@@ -32,6 +32,7 @@ class App {
   endShown = false;
   lastFrame = performance.now();
   tutorialOn = false;
+  sawWarning = false;
   lineMw = 150;
 
   constructor() {
@@ -156,9 +157,11 @@ class App {
     g.onNotice = ((orig) => (n: Notice) => {
       orig?.(n);
       if (n.major || n.kind !== 'info' || !this.bubble || performance.now() - this.bubble.shownAt > 4000) this.bubble = { n, shownAt: performance.now() };
+      if (n.kind === 'warn' && n.major) this.sawWarning = true;
       if (this.tutorialOn && !g.state.tutorial.done && TUTORIAL[g.state.tutorial.step]?.until === 'warning' && n.kind === 'warn' && n.major) this.tutorialNext();
     })(g.onNotice);
     this.endShown = !!g.state.ended && !g.state.overtime;
+    this.sawWarning = false;
     this.tutorialOn = !g.state.tutorial.done;
     this.map.selected = null;
     this.map.lineFrom = null;
@@ -274,8 +277,8 @@ class App {
     const apprCls = s.approval <= 25 ? 'bad' : s.approval <= 45 ? 'warn' : '';
     const cashCls = debt > s.creditLimit ? 'bad' : debt > 0.7 * s.creditLimit ? 'warn' : '';
     const gap = (s.price - s.fair) / s.fair;
-    const html = `<div class="brand"><span class="sunlogo"></span>Lumen Valley</div>
-      <div class="chip" title="${dateText(s.tick)}"><b>${shortDate(s.tick)}</b><span class="muted">${String(s.tick % 24).padStart(2, '0')}:00</span></div>
+    const html = `<div class="brand" title="Lumen Valley"><span class="sunlogo"></span><span class="bname">Lumen Valley</span></div>
+      <div class="chip" title="${dateText(s.tick)}"><b>${shortDate(s.tick)}</b><span class="muted hr">${String(s.tick % 24).padStart(2, '0')}:00</span></div>
       <div class="speed">${([0, 1, 2, 4] as Speed[]).map((v) => `<button class="${sp === v ? 'on' : ''}" data-act='{"kind":"speed","v":${v}}' title="${v === 0 ? 'Pause (space)' : v + '× speed'}">${v === 0 ? '❚❚' : v + '×'}</button>`).join('')}</div>
       <div class="chip hoverable ${cashCls}" data-tip="cash">Cash <b>${fmtM(s.cash)}</b></div>
       <div class="chip hoverable ${apprCls}" data-tip="approval">Approval <b>${s.approval.toFixed(0)}</b></div>
@@ -314,14 +317,29 @@ class App {
     this.lastPanelHtml = html;
   }
 
+  /** Has the player already done what this tutorial step asks? */
+  tutorialMet(until: string): boolean {
+    const s = this.game.state;
+    if (until === 'build') return Object.keys(s.stats.builtTypes).length > 0;
+    if (until === 'price') return s.price !== P.startPrice || this.runner.log.some((l) => l.action.kind === 'setPrice');
+    if (until === 'outlook') return this.tab === 'outlook';
+    if (until === 'warning') return this.sawWarning || s.notices.some((n) => n.kind === 'warn' && n.major);
+    return false;
+  }
+
   renderAdvisor(now: number) {
     const g = this.game;
     const s = g.state;
     let html = '';
     document.querySelectorAll('.hl').forEach((e) => e.classList.remove('hl'));
     if (this.tutorialOn && !s.tutorial.done && TUTORIAL[s.tutorial.step]) {
+      // A step whose goal was already reached (the player got ahead of Otto) shouldn't wait for it again.
+      if (TUTORIAL[s.tutorial.step].until === 'warning' && this.tutorialMet('warning')) this.tutorialNext();
+    }
+    if (this.tutorialOn && !s.tutorial.done && TUTORIAL[s.tutorial.step]) {
       const st = TUTORIAL[s.tutorial.step];
-      html = `${OTTER_SVG}<div class="bubble"><div class="who"><span>Otto · tutorial ${s.tutorial.step + 1}/${TUTORIAL.length}</span></div>${escapeHtml(st.text)}<div class="actions">${st.until === 'next' ? `<button class="btn small primary" data-act='{"kind":"tutNext"}'>${s.tutorial.step === TUTORIAL.length - 1 ? 'Thanks, Otto' : 'Next'}</button>` : `<span class="muted" style="font-size:12px">${{ build: 'Waiting for you to build something…', price: 'Waiting for a price change…', outlook: 'Open the Outlook tab…', warning: 'Run the clock…', next: '' }[st.until]}</span>`}<button class="btn small" data-act='{"kind":"tutSkip"}'>Skip tutorial</button></div></div>`;
+      const met = st.until === 'next' || this.tutorialMet(st.until);
+      html = `${OTTER_SVG}<div class="bubble"><div class="who"><span>Otto · tutorial ${s.tutorial.step + 1}/${TUTORIAL.length}</span></div>${escapeHtml(st.text)}<div class="actions">${met ? `<button class="btn small primary" data-act='{"kind":"tutNext"}'>${s.tutorial.step === TUTORIAL.length - 1 ? 'Thanks, Otto' : 'Next'}</button>` : `<span class="muted" style="font-size:12px">${{ build: 'Waiting for you to build something…', price: 'Waiting for a price change…', outlook: 'Open the Outlook tab…', warning: 'Run the clock…', next: '' }[st.until]}</span>`}<button class="btn small" data-act='{"kind":"tutSkip"}'>Skip tutorial</button></div></div>`;
       if (st.target) document.querySelector(st.target)?.classList.add('hl');
     } else if (this.bubble) {
       const age = now - this.bubble.shownAt;

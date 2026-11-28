@@ -22,9 +22,11 @@ export function loadColour(f: number): string {
 
 const PLOT_OFFSETS: Record<number, [number, number][]> = {
   1: [[0, 0]],
-  2: [[-30, 0], [30, 0]],
-  3: [[-34, 10], [34, 10], [0, -26]],
+  2: [[-34, 0], [34, 0]],
+  3: [[-42, 10], [42, 10], [0, -30]],
 };
+
+interface QueuedLabel { x: number; y: number; name: string; sub: string; hov: boolean; alert: boolean; prio: number }
 
 export class MapView {
   canvas: HTMLCanvasElement;
@@ -33,7 +35,12 @@ export class MapView {
   selected: Selection = null;
   hover: Selection = null;
   lineFrom: string | null = null;
-  scale = 1;
+  scale = 1; // min of the two axis scales (px per km)
+  scaleX = 1;
+  scaleY = 1;
+  /** art scale for node drawings: shrinks with the map so icons don't pile up */
+  k = 1;
+  private labels: QueuedLabel[] = [];
   ox = 0;
   oy = 0;
   dpr = 1;
@@ -53,14 +60,29 @@ export class MapView {
     this.dpr = window.devicePixelRatio || 1;
     this.canvas.width = Math.max(1, Math.round(r.width * this.dpr));
     this.canvas.height = Math.max(1, Math.round(r.height * this.dpr));
-    const padX = 60, padTop = 30, padBot = 178;
-    this.scale = Math.min((r.width - padX * 2) / W_KM, (r.height - padTop - padBot) / H_KM);
-    this.ox = (r.width - W_KM * this.scale) / 2;
-    this.oy = padTop + (r.height - padTop - padBot - H_KM * this.scale) / 2;
+    // Fill the canvas: each axis gets its own scale (within a 25% aspect tolerance), leaving a band
+    // at the bottom for the advisor.
+    const padX = 56, padTop = 44, padBot = 112;
+    let sxk = (r.width - padX * 2) / W_KM;
+    let syk = (r.height - padTop - padBot) / H_KM;
+    if (sxk > syk * 1.25) sxk = syk * 1.25;
+    if (syk > sxk * 1.25) syk = sxk * 1.25;
+    this.scaleX = sxk;
+    this.scaleY = syk;
+    this.scale = Math.min(sxk, syk);
+    this.k = Math.max(0.62, Math.min(1, this.scale / 10.5));
+    this.ox = (r.width - W_KM * sxk) / 2;
+    this.oy = padTop + (r.height - padTop - padBot - H_KM * syk) / 2;
   }
 
-  sx(x: number) { return this.ox + x * this.scale; }
-  sy(y: number) { return this.oy + y * this.scale; }
+  sx(x: number) { return this.ox + x * this.scaleX; }
+  sy(y: number) { return this.oy + y * this.scaleY; }
+
+  /** Offset of a town's own plot from the town centre (in unscaled art units). */
+  private townPlotOffset(n: NodeDef): [number, number] {
+    const houses = (n.basePeak ?? 40) > 100 ? 5 : (n.basePeak ?? 40) > 60 ? 4 : 3;
+    return [houses * 8.5 + 30, -2];
+  }
 
   visibleNodes(): NodeDef[] {
     const s = this.getGame().state;
@@ -69,16 +91,17 @@ export class MapView {
 
   plotPos(n: NodeDef, i: number): [number, number] {
     const x = this.sx(n.x), y = this.sy(n.y);
-    if (n.kind === 'town') return [x + 44, y + 22];
+    const k = this.k;
+    if (n.kind === 'town') { const o = this.townPlotOffset(n); return [x + o[0] * k, y + o[1] * k]; }
     const offs = PLOT_OFFSETS[n.plots] ?? PLOT_OFFSETS[1];
     const o = offs[i] ?? [0, 0];
-    return [x + o[0], y + o[1]];
+    return [x + o[0] * k, y + o[1] * k];
   }
 
   hit(px: number, py: number): Selection {
     for (const n of this.visibleNodes()) {
       const d = Math.hypot(px - this.sx(n.x), py - this.sy(n.y));
-      const r = n.kind === 'site' ? 50 : n.kind === 'town' ? 40 : 28;
+      const r = (n.kind === 'site' ? 58 : n.kind === 'town' ? 44 : 28) * this.k;
       if (d < r) return { kind: 'node', id: n.id };
     }
     const s = this.getGame().state;
@@ -112,7 +135,15 @@ export class MapView {
     // lines
     for (const l of g.state.lines) this.drawLine(l, time);
     // nodes
-    for (const n of this.visibleNodes()) this.drawNode(n, time);
+    this.labels = [];
+    for (const n of this.visibleNodes()) {
+      // node art is drawn around its centre and scaled with the map
+      const x = this.sx(n.x), y = this.sy(n.y);
+      ctx.save();
+      ctx.translate(x, y); ctx.scale(this.k, this.k); ctx.translate(-x, -y);
+      this.drawNode(n, time);
+      ctx.restore();
+    }
     // wildfire
     for (const e of g.world.eventsAt(t)) {
       if (e.kind === 'wildfire') this.drawFire(this.sx(e.x!), this.sy(e.y!), (e.r ?? 10) * this.scale, time);
@@ -120,6 +151,8 @@ export class MapView {
     // weather on top
     this.drawWeather(W, H, time, cloud, wind, temp, g);
     this.drawNight(W, H, hourOf(t));
+    // labels last, above weather, nudged apart where they would overlap
+    this.flushLabels();
     // line-building mode
     if (this.lineFrom) this.drawLineMode();
     // selection ring
@@ -129,7 +162,7 @@ export class MapView {
       ctx.lineWidth = 3;
       ctx.setLineDash([6, 5]);
       ctx.beginPath();
-      ctx.arc(this.sx(n.x), this.sy(n.y), n.kind === 'site' ? 58 : n.kind === 'town' ? 46 : 32, 0, Math.PI * 2);
+      ctx.arc(this.sx(n.x), this.sy(n.y), (n.kind === 'site' ? 70 : n.kind === 'town' ? 50 : 32) * this.k, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -312,11 +345,12 @@ export class MapView {
       else this.drawFactory(x, y, frac, time, pending, c.interruptible);
       if (n.kind === 'town' && n.plots) {
         const u = s.units.find((uu) => uu.node === n.id && uu.status !== 'retired');
-        const [px, py] = this.plotPos(n, 0);
+        const o = this.townPlotOffset(n);
+        const px = x + o[0], py = y + o[1];
         if (u) this.drawUnit(u, px, py, time);
         else if (!pending) this.drawPlot(px, py, true);
       }
-      this.label(x, y + 34, n.name, pending ? 'joining soon' : `${Math.round(c.demand)} MW`, hov, frac < 0.98 && !pending);
+      this.label(x, y + 24, n.name, pending ? 'joining soon' : `${Math.round(c.demand)} MW`, hov, frac < 0.98 && !pending);
       return;
     }
     if (n.kind === 'junction') {
@@ -347,18 +381,19 @@ export class MapView {
     ctx.strokeStyle = 'rgba(74,64,96,0.3)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(x, y + 4, 56, 40, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y + 2, 68, 46, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    this.traitIcon(n, x - 48, y - 34);
+    this.traitIcon(n, x - 60, y - 36);
     const units = s.units.filter((u) => u.node === n.id && u.status !== 'retired');
     for (let i = 0; i < n.plots; i++) {
-      const [px, py] = this.plotPos(n, i);
+      const o = (PLOT_OFFSETS[n.plots] ?? PLOT_OFFSETS[1])[i] ?? [0, 0];
+      const px = x + o[0], py = y + o[1];
       if (units[i]) this.drawUnit(units[i], px, py, time);
       else this.drawPlot(px, py, false);
     }
     const flooded = isFlooded(s, g.world, n.id, s.tick);
-    this.label(x, y + 44, n.name, flooded ? 'flooded!' : n.traits.join(' · '), hov, flooded);
+    this.label(x, y + 50, n.name, flooded ? 'flooded!' : n.traits.join(' · '), hov, flooded);
   }
 
   private traitIcon(n: NodeDef, x: number, y: number) {
@@ -672,15 +707,53 @@ export class MapView {
     ctx.fillText(txt, x, y);
   }
 
+  /** Queue a label; (x, y) are in the current (possibly scaled) drawing frame. */
   private label(x: number, y: number, name: string, sub: string, hov: boolean, alert: boolean) {
+    const m = this.ctx.getTransform();
+    const p = new DOMPoint(x, y).matrixTransform(m);
+    this.labels.push({ x: p.x / this.dpr, y: p.y / this.dpr, name, sub, hov, alert, prio: hov ? 2 : alert ? 1 : 0 });
+  }
+
+  private flushLabels() {
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const ls = this.labels.length ? this.measureLabels() : [];
+    const placed: { x: number; y: number; w: number; h: number }[] = [];
+    const hits = (r: { x: number; y: number; w: number; h: number }) => placed.find((q) => r.x < q.x + q.w + 3 && r.x + r.w + 3 > q.x && r.y < q.y + q.h + 2 && r.y + r.h + 2 > q.y);
+    // important labels claim their spot first
+    for (const l of [...ls].sort((a, b) => b.prio - a.prio)) {
+      const r = { x: l.x - l.w / 2, y: l.y, w: l.w, h: l.h };
+      for (let tries = 0; tries < 6; tries++) {
+        const q = hits(r);
+        if (!q) break;
+        // move sideways away from the obstacle when it mostly overlaps horizontally, else down
+        const dx = r.x + r.w / 2 < q.x + q.w / 2 ? q.x - (r.x + r.w) - 4 : q.x + q.w + 4 - r.x;
+        const dy = q.y + q.h + 3 - r.y;
+        if (Math.abs(dx) < dy * 1.6) r.x += dx; else r.y += dy;
+      }
+      placed.push(r);
+      this.drawLabel(r.x + r.w / 2, r.y, l);
+    }
+  }
+
+  private measureLabels() {
     const ctx = this.ctx;
     const ff = getComputedStyle(document.body).fontFamily;
-    ctx.font = `800 12.5px ${ff}`;
-    const w1 = ctx.measureText(name).width;
-    ctx.font = `600 11px ${ff}`;
-    const w2 = sub ? ctx.measureText(sub).width : 0;
-    const w = Math.max(w1, w2) + 14;
-    const h = sub ? 32 : 19;
+    const fs = Math.max(0.85, this.k);
+    return this.labels.map((l) => {
+      ctx.font = `800 ${12.5 * fs}px ${ff}`;
+      const w1 = ctx.measureText(l.name).width;
+      ctx.font = `600 ${11 * fs}px ${ff}`;
+      const w2 = l.sub ? ctx.measureText(l.sub).width : 0;
+      return { ...l, w: Math.max(w1, w2) + 14 * fs, h: (l.sub ? 32 : 19) * fs };
+    });
+  }
+
+  private drawLabel(x: number, y: number, l: QueuedLabel & { w: number; h: number }) {
+    const ctx = this.ctx;
+    const { name, sub, hov, alert, w, h } = l;
+    const fs = Math.max(0.85, this.k);
+    const ff = getComputedStyle(document.body).fontFamily;
     ctx.fillStyle = alert ? '#ffe3e3' : hov ? '#fffbe8' : 'rgba(255,255,255,0.88)';
     ctx.strokeStyle = alert ? '#e05f6c' : INK;
     ctx.lineWidth = hov ? 2.5 : 1.8;
@@ -689,12 +762,12 @@ export class MapView {
     ctx.fillStyle = INK;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.font = `800 12.5px ${ff}`;
-    ctx.fillText(name, x, y + 3);
+    ctx.font = `800 ${12.5 * fs}px ${ff}`;
+    ctx.fillText(name, x, y + 3 * fs);
     if (sub) {
-      ctx.font = `600 11px ${ff}`;
+      ctx.font = `600 ${11 * fs}px ${ff}`;
       ctx.fillStyle = alert ? '#c2414f' : '#6f6584';
-      ctx.fillText(sub, x, y + 17);
+      ctx.fillText(sub, x, y + 17 * fs);
     }
   }
 
