@@ -11,7 +11,7 @@ import {
   STORAGE_CHARGE_PRICE,
   RESERVOIR_CAPACITY,
   INTERCONNECTOR_CAPACITY, IMPORT_PRICE_BASE, EXPORT_PRICE_BASE, IMPORT_PRICE_COLD_MULTIPLIER, COLD_SNAP_IMPORT_FRAC,
-  GAS_PRICE_BASE, COAL_PRICE_BASE,
+  GAS_PRICE_BASE, COAL_PRICE_BASE, GAS_CRISIS_MULTIPLIER,
   CREDIT_LIMIT_LAST_YEAR_INCOME_MULTIPLIER, INTEREST_BASE,
   FAIR_PRICE_DRIFT_PER_YEAR,
   APPROVAL_GAIN_CLEAN_SEASON, APPROVAL_LOSS_PER_LOST_GWH, APPROVAL_BLACKOUT_WINTER_MULT,
@@ -52,6 +52,7 @@ const EVENT_TYPES = [
   { type: 'flood',     dur: 48,  severity: 1.0, riverFlow: 1.75, lineFaultProb: 0.3, plantTripProb: 0.15, seasons: ['spring'] },
   { type: 'drought',   dur: 84,  severity: 1.0, riverFlow: 0.28, lineFaultProb: 0.0, plantTripProb: 0.0,  seasons: ['summer', 'autumn'] },
   { type: 'coldSnap',  dur: 36,  severity: 0.8, windMult: 0.2,  lineFaultProb: 0.1, plantTripProb: 0.1,  seasons: ['winter'] },
+  { type: 'gasShortage', dur: 120, severity: 1.0, plantTripProb: 0.0, lineFaultProb: 0.0, seasons: ['spring', 'summer', 'autumn', 'winter'] },
 ];
 
 function seasonLabel(idx) { return SEASONS[((idx % 4) + 4) % 4]; }
@@ -400,7 +401,7 @@ export class Game {
   _eventEffects(active) {
     // Cold-snap-style winter events make the interconnector dearer and scarcer
     // (design subtle: imports are unreliable exactly when the player needs them).
-    const e = { heatWaveActive: false, eclipseActive: false, floodActive: false, stillColdActive: false, droughtActive: false, galeActive: false, coldSnapActive: false };
+    const e = { heatWaveActive: false, eclipseActive: false, floodActive: false, stillColdActive: false, droughtActive: false, galeActive: false, coldSnapActive: false, gasShortageActive: false };
     for (const ev of active) {
       if (ev.type === 'heatWave') e.heatWaveActive = true;
       if (ev.type === 'stillCold') e.stillColdActive = true;
@@ -408,6 +409,7 @@ export class Game {
       if (ev.type === 'drought') e.droughtActive = true;
       if (ev.type === 'gale') e.galeActive = true;
       if (ev.type === 'coldSnap' || ev.type === 'stillCold' || ev.type === 'iceStorm') e.coldSnapActive = true;
+      if (ev.type === 'gasShortage') e.gasShortageActive = true;
     }
     return e;
   }
@@ -434,7 +436,7 @@ export class Game {
     return 0;
   }
 
-  _plantCost(plant, actual, weather) {
+  _plantCost(plant, actual, weather, effects) {
     if (plant.type === 'battery' || plant.type === 'pumped') {
       const res = this.storage[plant.id];
       const cap = storageCapacity(plant);
@@ -446,7 +448,7 @@ export class Game {
       const levelFrac = res ? res.level / Math.max(1, RESERVOIR_CAPACITY) : 1;
       return hydroReleasePrice(levelFrac);
     }
-    if (plant.type === 'gas') return this.gasPrice;
+    if (plant.type === 'gas') return this.gasPrice * (effects && effects.gasShortageActive ? GAS_CRISIS_MULTIPLIER : 1);
     if (plant.type === 'coal') return this.coalPrice;
     if (plant.type === 'nuclear') return 6;
     return 0;
@@ -482,7 +484,7 @@ export class Game {
       if (plant.status !== 'online') continue;
       const cap = actualOutputs.get(plant.id) || 0;
       if (cap <= 0) continue;
-      const cost = this._plantCost(plant, cap, weather);
+      const cost = this._plantCost(plant, cap, weather, effects);
       supplies.push({ key: plant.id, siteId: plant.nodeId, cap, cost });
     }
     return supplies;
@@ -523,7 +525,7 @@ export class Game {
       const storages = this.plants.filter(p => p.nodeId === siteId && (p.type === 'battery' || p.type === 'pumped') && p.status === 'online');
       if (storages.length === 0) continue;
       // Charge from surplus whenever it exists (storage is always worth it at the site)
-      const cheapestCost = this._siteCheapestCost(siteId, actualByPlant, weather);
+      const cheapestCost = this._siteCheapestCost(siteId, actualByPlant, weather, effects);
       if (cheapestCost > 100 && surplus < 10) continue;  // skip only if surplus minuscule and cost high
       for (const s of storages) {
         const res = this.storage[s.id] || (this.storage[s.id] = { level: 0, cap: storageCapacity(s), riverFlow: 0 });
@@ -539,14 +541,14 @@ export class Game {
     return results;
   }
 
-  _siteCheapestCost(siteId, actualByPlant, weather) {
+  _siteCheapestCost(siteId, actualByPlant, weather, effects) {
     let min = Infinity;
     for (const plant of this.plants) {
       if (plant.nodeId !== siteId) continue;
       if (plant.status !== 'online') continue;
       const actual = actualByPlant.get(plant.id) || 0;
       if (actual <= 0) continue;
-      const cost = this._plantCost(plant, actual, weather);
+      const cost = this._plantCost(plant, actual, weather, effects);
       if (cost < min) min = cost;
     }
     return min === Infinity ? 0 : min;

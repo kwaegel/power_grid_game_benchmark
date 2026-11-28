@@ -3,7 +3,7 @@
 // Per tick: base size (grown) x time-of-day shape x seasonal factor x
 // temperature factor x price (elasticity) factor x noise.
 
-import { TOWN_GROWTH_PER_YEAR, ELLECTRIFICATION_START_YEAR } from './constants.js';
+import { ELLECTRIFICATION_START_YEAR } from './constants.js';
 import { seasonOfTick, yearOfTick } from './weather.js';
 import { hashSeed, hashU32 } from './rng.js';
 

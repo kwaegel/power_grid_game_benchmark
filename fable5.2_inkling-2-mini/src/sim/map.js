@@ -14,10 +14,10 @@ export const NODES = {
   gas:    { name: 'Gas Plant', kind: 'site', x: 430, y: 215, traits: [] },
   hydro:  { name: 'Hydro Dam', kind: 'site', x: 760, y: 190, traits: ['river'] },
   interconnector: { name: 'Interconnector', kind: 'interconnector', x: 70, y: 615 },
-  millbrook: { name: 'Millbrook', kind: 'town', x: 250, y: 405, baseDemand: 140, growth: 0.063, population: 95000 },
-  riverford: { name: 'Riverford', kind: 'town', x: 405, y: 520, baseDemand: 85, growth: 0.055, population: 45000 },
-  stonefield: { name: 'Stonefield', kind: 'town', x: 595, y: 300, baseDemand: 55, growth: 0.066, population: 28000 },
-  cannery:  { name: 'Cannery', kind: 'factory', x: 655, y: 520, baseDemand: 95, growth: 0.040, population: 0 },
+  millbrook: { name: 'Millbrook', kind: 'town', x: 250, y: 405, baseDemand: 140, growth: 0.065, population: 95000 },
+  riverford: { name: 'Riverford', kind: 'town', x: 405, y: 520, baseDemand: 85, growth: 0.057, population: 45000 },
+  stonefield: { name: 'Stonefield', kind: 'town', x: 595, y: 300, baseDemand: 55, growth: 0.068, population: 28000 },
+  cannery:  { name: 'Cannery', kind: 'factory', x: 655, y: 520, baseDemand: 95, growth: 0.041, population: 0 },
 };
 
 // lines: {a, b, cap, length}  (length used for build cost; default start lines)

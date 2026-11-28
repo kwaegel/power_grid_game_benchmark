@@ -1,6 +1,6 @@
 // Plant model: one plant unit.
 
-import { PLANT_TYPES, TICKS_PER_YEAR } from './constants.js';
+import { PLANT_TYPES, TICKS_PER_YEAR, GAS_SHORTAGE_CAP_FRAC } from './constants.js';
 
 export function createPlant(type, id, opts = {}) {
   const def = PLANT_TYPES[type];
@@ -68,6 +68,7 @@ export function plantCapacityThisTick(plant, weather, tick, effects) {
   if (effects && effects.floodActive && plant.type === 'hydro') return 0;
   // Heat wave: thermal plants lose 15%
   let f = effects && effects.heatWaveActive && (plant.type === 'coal' || plant.type === 'gas' || plant.type === 'nuclear') ? 0.85 : 1.0;
+  if (effects && effects.gasShortageActive && plant.type === 'gas') f *= GAS_SHORTAGE_CAP_FRAC;
   // Snow/breakdown/maintenance handled by status, not here
   switch (plant.type) {
     case 'wind': return plant.size * windOutput(weather.wind * siteWindFactor(plant.nodeId));

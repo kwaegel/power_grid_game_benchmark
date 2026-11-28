@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/sim/game.js';
-import { INTERCONNECTOR_CAPACITY, COLD_SNAP_IMPORT_FRAC, IMPORT_PRICE_COLD_MULTIPLIER, TICKS_PER_YEAR, TICKS_PER_SEASON } from '../src/sim/constants.js';
+import { INTERCONNECTOR_CAPACITY, COLD_SNAP_IMPORT_FRAC, IMPORT_PRICE_COLD_MULTIPLIER, TICKS_PER_YEAR, TICKS_PER_SEASON, GAS_CRISIS_MULTIPLIER, GAS_SHORTAGE_CAP_FRAC } from '../src/sim/constants.js';
 import { yearOfTick } from '../src/sim/weather.js';
 import { demandFactor, electrificationLevelFor } from '../src/sim/demand.js';
 
@@ -128,6 +128,38 @@ test('cold snap makes imports dearer and scarcer (design subtle)', () => {
   const quietImp = quietBands.find(s => s.key === '__interconnector__');
   assert.equal(quietImp.cap, INTERCONNECTOR_CAPACITY);
   assert.equal(quietImp.cost, g.importPrice);
+});
+
+test('gas shortage triples gas price and caps gas output (design core event)', () => {
+  const g = new Game({ seed: 5, mode: 'standard' });
+  const short = g.events.find(ev => ev.type === 'gasShortage');
+  assert.ok(short, 'expected a gas shortage event in the schedule');
+  const t = short.tick + Math.floor(short.dur / 2);
+  const active = g._activeEvents(t);
+  const effects = g._eventEffects(active);
+  assert.equal(effects.gasShortageActive, true, 'gas shortage event should set gasShortageActive');
+  const gas = g.plants.find(p => p.type === 'gas');
+  assert.ok(gas, 'expected the blackstart gas plant');
+  const weather = g._weatherAt(t);
+  // supply is capped
+  const cap = g._capacityForPlant(gas, weather, effects, t);
+  assert.ok(cap < gas.size, `gas cap ${cap} should be below full size ${gas.size} during a shortage`);
+  assert.ok(Math.abs(cap - gas.size * GAS_SHORTAGE_CAP_FRAC) < 1e-6,
+    `gas cap ${cap} should be ${gas.size * GAS_SHORTAGE_CAP_FRAC}`);
+  // price triples
+  const bands = g._suppliesForState(new Map([[gas.id, cap]]), weather, effects, t);
+  const imp = bands.find(s => s.key === '__interconnector__');
+  assert.ok(imp, 'interconnector should be a supply');
+  const gasBand = bands.find(s => s.key === gas.id);
+  assert.ok(gasBand, 'gas plant should be a supply');
+  assert.ok(Math.abs(gasBand.cost - g.gasPrice * GAS_CRISIS_MULTIPLIER) < 1e-9,
+    `gas cost ${gasBand.cost} should be ${GAS_CRISIS_MULTIPLIER}x base ${g.gasPrice}`);
+  // ordinary days: full capacity, base price
+  const quiet = g._eventEffects([]);
+  const quietCap = g._capacityForPlant(gas, weather, quiet, t);
+  assert.equal(quietCap, gas.size);
+  const quietBand = g._suppliesForState(new Map([[gas.id, quietCap]]), weather, quiet, t).find(s => s.key === gas.id);
+  assert.equal(quietBand.cost, g.gasPrice);
 });
 
 test('winter evening peak grows faster than average over the charter (design subtle)', () => {

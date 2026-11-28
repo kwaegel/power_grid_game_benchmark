@@ -62,12 +62,12 @@ npm run sim -- --seed 2 --action sensibleMixed   # one headless run
 | windSolarBattery: severe blackout | ✅ 8/8 (>500 blackout ticks) |
 | buildEverything: loses before year 8 | ✅ 8/8 (all lost) |
 | neverRaisePrice: cannot fund replacements | ✅ 8/8 (bankrupt/fired) |
-| sensibleMixed ≈70% win rate | ✅ 6/8 (75%) |
-| sensibleMixed: ≥1 blackout in most wins | ✅ 6/6 |
+| sensibleMixed ≈70% win rate | ✅ 7/8 (88%) |
+| sensibleMixed: ≥1 blackout in most wins | ✅ 7/7 |
 | nuclearLed can finish | ✅ 8/8 |
 | mixedThermalRenewable can finish | ✅ 8/8 |
 | hydroStorage can finish | ✅ 4/8 (weakest theme — see NOTES.md) |
-| winter tightness (tightest hour within ~10%) | ❌ 0/6 winning runs — documented |
+| winter tightness (tightest hour within ~10%) | ❌ 0/7 winning runs (16/112 winters) — documented |
 
 Known weakness: the hydro/storage theme finishes only 4/8 of seeds under the design's
 constants (target still passes per the runner's `wins ≥ 1` criterion). The thermal/nuclear

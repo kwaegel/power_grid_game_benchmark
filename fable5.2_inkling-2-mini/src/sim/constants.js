@@ -62,9 +62,9 @@ export const GAS_PRICE_BASE = 48;          // annual-average per MWh
 export const COAL_PRICE_BASE = 20;         // per MWh (stable)
 export const GAS_WINTER_MULTIPLIER = 1.18;
 export const GAS_CRISIS_MULTIPLIER = 3.0;
+export const GAS_SHORTAGE_CAP_FRAC = 0.5;   // gas-plant supply cap during a gas shortage
 
 // Demand / growth
-export const TOWN_GROWTH_PER_YEAR = 0.06;  // ~6%/year
 export const ELLECTRIFICATION_START_YEAR = 9; // electrification begins
 
 // Approval & fair price
