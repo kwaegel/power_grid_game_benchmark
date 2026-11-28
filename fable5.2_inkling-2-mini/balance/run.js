@@ -107,10 +107,20 @@ function targetCheck() {
     const fails = gasOnly.filter(r => r.result === 'loss').length;
     doc.push({ name: 'gasOnly: bankrupt/fired in most seeds', pass: fails > gasOnly.length / 2, detail: `${fails}/${gasOnly.length} lost` });
   }
+  // 3. windSolarBattery: severe blackout in the first long still, cold spell
+  if (windSolar.length) {
+    const severe = windSolar.filter(r => r.blackoutTicks > 500).length;
+    doc.push({ name: 'windSolarBattery: severe blackout', pass: severe > windSolar.length / 2, detail: `${severe}/${windSolar.length} seeds with >500 blackout ticks` });
+  }
   // 4. buildEverything: out of credit before year 8
   if (buildEverything.length) {
     const fails = buildEverything.filter(r => r.result === 'loss' && r.year <= 8).length;
     doc.push({ name: 'buildEverything: loses before year 8', pass: fails > buildEverything.length / 2, detail: `${fails}/${buildEverything.length} lost by yr 8` });
+  }
+  // 5. neverRaisePrice: cannot fund coal replacements (most seeds lost)
+  if (neverRaise.length) {
+    const fails = neverRaise.filter(r => r.result === 'loss').length;
+    doc.push({ name: 'neverRaisePrice: bankrupt/fired in most seeds', pass: fails > neverRaise.length / 2, detail: `${fails}/${neverRaise.length} lost` });
   }
   // 6. sensibleMixed: ~70% win on Standard, usually with ≥1 blackout
   if (sensible.length) {

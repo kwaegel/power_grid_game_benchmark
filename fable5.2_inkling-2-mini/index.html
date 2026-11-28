@@ -135,6 +135,11 @@
     </select>
     <div style="height:18px"></div>
     <button class="primary" id="start-btn" style="width:100%; padding:12px; font-size:16px;">Start the charter</button>
+    <div style="display:flex; gap:8px; margin-top:10px;">
+      <button id="export-btn" style="flex:1;">Export save</button>
+      <button id="import-btn" style="flex:1;">Import save</button>
+      <input type="file" id="import-file" accept="application/json,.json" style="position:absolute; left:-9999px; opacity:0; pointer-events:none;">
+    </div>
     <div style="margin-top:12px; font-size:12px; color:var(--muted);">A 16-year run takes 30–45 minutes at normal speed. Pause, build, and price wisely.</div>
   </div>
 </div>

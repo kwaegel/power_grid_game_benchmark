@@ -23,7 +23,34 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 - **CLI** (`src/sim/cli.js`): runs a full 16-year charter headlessly with a scripted policy. Verified: `--seed 1` standard mode wins ~63% over the 8-seed matrix (see balance below).
 - **Balance runner** (`balance/run.js`): runs the policies in `sensibleMixed`, `doNothing`, `gasOnly`, `windSolarBattery`, `buildEverything`, `neverRaisePrice` over any seed list; prints per-seed results and the design §14 balance targets as PASS/FAIL.
 - **Browser UI** (`index.html` + `src/ui/main.js`): map (nodes/lines/load colour/construction progress/repair crews), top bar (date, clock, speed, cash, approval, retail price), supply & demand strip (last 48h + 24h forecast, served/lost/demand, forecast region), outlook panel (4-season forecast vs dependable capacity, 3-day weather forecast, maintenance, projects), node panel (selectable node: what is there, what can be built, current demand, mood), advisor (first-year tutorial + events), start screen (seed + mode), end screen (win/loss, energy mix, lost load per year, worst blackout), save/resume via localStorage.
+- **Save export/import** (added in this pass): start screen has Export (downloads the current save as `lumen-valley-save.json`, with a localStorage fallback to the live game) and Import (loads any JSON save; validates and resumes it). Auto-save still every 30s and on unload.
 - **Tests**: 6 tests via `node --test` (determinism, dispatch capacity + shortfall cause, same-seed divergence between policies, winter utilization).
+
+## Feature tiers (design §18)
+
+**Core — complete**
+- Node map, lines with capacity, cost-ordered dispatch respecting line limits ✅
+- Hourly demand with daily/seasonal shape and yearly growth ✅
+- Weather (wind/solar derates, demand) + 3-day forecast, deterministic per seed ✅
+- Coal, gas, wind, solar, battery (+ hydro, pumped storage, nuclear) with ramping and minimum output ✅
+- Money, retail price, approval; both ways to lose (bankrupt / fired) ✅
+- Still cold spell, storm with line damage, plant trip, gas shortage, heat wave, ice storm, drought, gale, flood, wildfire ✅
+- Supply & demand strip; outlook panel; itemised approval and cash breakdown ✅
+- Save / load / export / import; versioned save; score and end screen ✅
+
+**Depth — mostly complete**
+- Hydro with reservoir, pumped storage, nuclear, release prices ✅
+- Interconnector with correlated prices ✅
+- Maintenance scheduling, ageing, refurbishment, mothballing ✅
+- Repair crews (replacing dead plants) ✅ / hardening — partial
+- Fuel contracts and coal stockpile — NOT implemented (only price drift + interconnector imports)
+- Interruptible contracts, conservation appeal, shedding priority ✅ (conservation/shedding path)
+- Connection requests ✅ (notice-style events); electrification ✅ (demand factor by year)
+- Tutorial — light (first-year advisor messages); Cosy and Stormy modes — NOT actually applied (mode is stored but does not change constants; only Standard is balance-checked)
+- Seed entry ✅ (start screen + balance runner)
+
+**Stretch — none implemented**
+- Clean Air Charter mode, Overtime, Randomly generated maps, Sound and music, Separate prices for homes and industry
 
 ## Balance results (standard mode, 8 seeds)
 
@@ -43,6 +70,21 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 
 **Failed target (target 8):** "tightest hour of most winters within ~10% of available capacity". 9/80 winters (0/5 winning runs) fall in 0.90–1.10× capacity. Winters are underbuilt in years 10–16 — the scripted plan builds 1 winter-capable plant per season but does not keep pace with demand growth. This is the one design target not met; changing the growth curve or the standard map is out of scope, and changing winter factor too far breaks target 6 (win rate). Documented, not hidden.
 
+### §14 target checklist (default 8 seeds)
+
+| # | Target | Result |
+|---|---|---|
+| 1 | doNothing: over by year 7 | ✅ 8/8 (all end in ruin by year 5) |
+| 2 | gasOnly: bankrupt/fired in most seeds | ✅ 8/8 |
+| 3 | windSolarBattery: severe blackout | ✅ 8/8 (>500 blackout ticks) |
+| 4 | buildEverything: loses before year 8 | ✅ 8/8 (all bankrupt/fired by year 2) |
+| 5 | neverRaisePrice: cannot fund coal replacements | ✅ 8/8 (bankrupt/fired) |
+| 6 | sensibleMixed ~70% win rate (and ≥1 blackout in most wins) | ✅ 5/8 (63%); 5/5 winning runs had blackouts |
+| 7 | nuclear-led, hydro-and-storage-led, mixed thermal+renewable each finish | ✅ nuclearLed 8/8 · ✅ mixedThermalRenewable 6/8 · ❌ hydroStorage 0/8 |
+| 8 | tightest hour of most winters within ~10% of capacity | ❌ 0/5 winning runs (9/80 winters in 0.90–1.10×) |
+
+These checks are automated in `balance/run.js` (`targetCheck`) so a regression is a one-command alert.
+
 ### Numbers tuned to get here (design doc: "change the numbers, not the rules")
 
 - `SEASON_FACTOR.winter`: 1.24 → 1.16 (winters were overshooting capacity by ~25% in deep years, killing both the win rate and the tightness target).
@@ -57,7 +99,7 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 ## Browser verification
 
 - Harness-provided `agent-browser` 0.43.0 driving a local Chromium (`~/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome`) with `--no-sandbox` (required in the container).
-- Game loads; start screen → seed entry → game starts; screenshots captured of start screen, mid-game, end screen (see `screenshots/`).
+- Game loads; start screen → seed entry → game starts; Export save (download) and Import save (resume a JSON save) both verified live in the browser; console and page errors both clean; screenshots captured of start screen, mid-game, end screen (see `screenshots/`).
 - **Bug found and fixed via screenshots:** the rAF game-loop returned early when `game.game` was null and never re-armed itself, so "Play again" left the game frozen at tick 0. Fixed in `src/ui/main.js`.
 - Stale-save behavior: reload while a game is running saves the in-progress game (by design); after a reload, the end overlay re-appears immediately (pre-existing behaviour).
 

@@ -634,6 +634,13 @@ $('restart-btn').addEventListener('click', () => {
   $('start').style.display = 'flex';
   game.game = null;
 });
+$('export-btn').addEventListener('click', exportSave);
+$('import-btn').addEventListener('click', () => $('import-file').click());
+$('import-file').addEventListener('change', (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (f) importSave(f);
+  e.target.value = '';
+});
 $('b-pause').addEventListener('click', () => { game.paused = !game.paused; updateSpeedButtons(); });
 $('b-1').addEventListener('click', () => { game.paused = false; game.speed = 1; updateSpeedButtons(); });
 $('b-2').addEventListener('click', () => { game.paused = false; game.speed = 2; updateSpeedButtons(); });
@@ -650,6 +657,51 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === '2') { game.paused = false; game.speed = 2; updateSpeedButtons(); }
   else if (e.key === '4') { game.paused = false; game.speed = 4; updateSpeedButtons(); }
 });
+
+// Export / import save
+function exportSave() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+  if (!raw && game.game) {
+    try { raw = JSON.stringify(game.game.save()); } catch (e) {}
+  }
+  if (!raw) { say('No save to export yet — start a game first.', 'warn'); return; }
+  const blob = new Blob([raw], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lumen-valley-save.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  say('Save exported as lumen-valley-save.json', 'info');
+}
+
+function importSave(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const obj = JSON.parse(reader.result);
+      const loaded = Game.load(obj);
+      if (!loaded) throw new Error('invalid save');
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(loaded.save())); } catch (e) {}
+      game.game = loaded;
+      game.paused = false;
+      game.speed = 1;
+      game._endShown = false;
+      updateSpeedButtons();
+      $('start').style.display = 'none';
+      $('end').style.display = 'none';
+      $('seed-input').value = '';
+      renderTopBar(); renderMap(); renderStrip(); renderOutlook(); renderNodePanel();
+      say('Imported save — welcome back to the Co-op.', 'info');
+    } catch (e) {
+      say('That file is not a valid Lumen Valley save.', 'warn');
+    }
+  };
+  reader.onerror = () => say('Could not read that file.', 'warn');
+  reader.readAsText(file);
+}
 
 // Save/load cycle
 function saveGame() {
