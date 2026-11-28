@@ -61,6 +61,8 @@ export class StripView {
     let maxV = 100;
     for (const h of hist) maxV = Math.max(maxV, h.demand, Object.values(h.bySource).reduce((a, b) => a + Math.max(0, b), 0) + h.charge);
     for (const f of fc) maxV = Math.max(maxV, f.demand * 1.1);
+    const demandTop = maxV;
+    for (const f of fc) maxV = Math.max(maxV, Math.min(demandTop * 1.5, (f.firm + f.wind + f.solar + f.imports) * 1.05));
     maxV = Math.ceil(maxV / 100) * 100;
     const yv = (v: number) => T + ph - (v / maxV) * ph;
 

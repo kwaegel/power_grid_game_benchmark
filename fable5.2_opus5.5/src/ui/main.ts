@@ -327,7 +327,7 @@ class App {
       const age = now - this.bubble.shownAt;
       const n = this.bubble.n;
       const life = n.major ? 30000 : 9000;
-      if (age > life && this.runner.speed > 0) this.bubble = null;
+      if ((age > life && this.runner.speed > 0) || s.tick - n.tick > 48) this.bubble = null;
       else {
         const extra = n.text.startsWith('Blackout') ? `<div class="muted" style="font-size:12px;margin-top:4px">Check the strip below and the town in the Place tab for details.</div>` : '';
         html = `${OTTER_SVG}<div class="bubble ${n.kind}"><div class="who"><span>Otto · ${whenText(n.tick)}</span><a href="#" data-act='{"kind":"dismiss"}'>×</a></div>${escapeHtml(n.text)}${extra}${this.runner.speed === 0 && n.major ? `<div class="actions"><button class="btn small primary" data-act='{"kind":"speed","v":1}'>Carry on</button></div>` : ''}</div>`;

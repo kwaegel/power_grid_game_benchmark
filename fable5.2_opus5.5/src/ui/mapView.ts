@@ -489,7 +489,7 @@ export class MapView {
       ctx.lineWidth = 4;
       ctx.beginPath(); ctx.arc(x + 20, y - 14, 7, -Math.PI / 2, -Math.PI / 2 + p * Math.PI * 2); ctx.stroke();
       ctx.lineWidth = 1.5; ctx.strokeStyle = INK; ctx.beginPath(); ctx.arc(x + 20, y - 14, 9.5, 0, 7); ctx.stroke();
-      this.tinyText(x, y + 24, spec.name);
+      this.tinyText(x, y - 20, spec.name);
       return;
     }
     const down = u.status !== 'online' || t < u.tripUntil || t < u.maintUntil || isFlooded(g.state, g.world, u.node, t);

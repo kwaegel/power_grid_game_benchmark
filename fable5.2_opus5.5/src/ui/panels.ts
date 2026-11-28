@@ -130,7 +130,7 @@ export function placePanel(g: Game, sel: { kind: 'node' | 'line'; id: string } |
     for (const l of routes) {
       const other = nodeDef(l.a === def.id ? l.b : l.a);
       const inflow = l.a === def.id ? -l.flow : l.flow;
-      html += `<div class="row"><a href="#" ${act({ kind: 'selectLine', id: l.id })}>from ${escapeHtml(other.name)}</a><span>${lineUsable(s, l, s.tick) ? `${Math.round(inflow)} / ${l.mw} MW` : '<span class="pill low">down</span>'}</span></div>`;
+      html += `<div class="row"><a href="#" ${act({ kind: 'selectLine', id: l.id })}>from ${escapeHtml(other.name)}</a><span>${lineUsable(s, l, s.tick) ? `${Math.abs(inflow) < 0.5 ? 'idle' : inflow > 0 ? 'in ' + Math.round(inflow) : 'out ' + Math.round(-inflow)} / ${l.mw} MW` : '<span class="pill low">down</span>'}</span></div>`;
     }
     if (routes.length < 2) html += `<div class="badtxt" style="font-size:12.5px">Only one line feeds ${escapeHtml(def.name)}. If it goes down, so do the lights.</div>`;
     if (def.kind === 'factory') {
