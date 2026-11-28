@@ -368,7 +368,7 @@ export class Game {
         break;
       }
       case 'gasshortage':
-        this.notice(`Gas shortage: the market price is now about ${Math.round(this.world.gasPrice(t))} per MWh.${s.gasFixedPrice ? ' Your fixed-price contract protects you.' : ''}`, 'bad', true, e.id);
+        this.notice(`Gas shortage: the market price is now about §${Math.round(this.world.gasPrice(t))}/MWh.${s.gasFixedPrice ? ' Your fixed-price contract protects you.' : ''}`, 'bad', true, e.id);
         break;
       case 'coalstrike': this.notice('Coal deliveries have stopped. Plants are burning the stockpile.', 'bad', true, e.id); break;
       case 'neighbour': this.notice('The neighbouring region is in trouble. The interconnector is cut back for a few days.', 'bad', false, e.id); break;
@@ -803,7 +803,7 @@ export class Game {
     if (s.gasFixNext) {
       const cur = this.world.gasPrice(s.tick);
       s.gasFixedPrice = cur * (1 + P.gasFixPremium);
-      this.notice(`Gas is fixed at ${s.gasFixedPrice.toFixed(0)} per MWh for year ${y}.`, 'info');
+      this.notice(`Gas is fixed at §${s.gasFixedPrice.toFixed(0)}/MWh for year ${y}.`, 'info');
     } else s.gasFixedPrice = null;
     if (!first) this.notice(`Year ${y} begins.`, 'info');
     // Advisor nudges about the old coal plant
@@ -854,7 +854,7 @@ export class Game {
         }
         if (p <= ref) s.riseCharged = 0;
         s.price = p;
-        return ok(`Price set to ${p}.`);
+        return ok(`Price set to §${p}/MWh.`);
       }
       case 'build': {
         const spec = PLANTS[a.type];

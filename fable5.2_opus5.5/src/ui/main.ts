@@ -12,7 +12,7 @@ import { MapView } from './mapView';
 import type { Selection } from './mapView';
 import { StripView, SOURCES } from './strip';
 import { OTTER_SVG, TUTORIAL, escapeHtml } from './advisor';
-import { dateText, shortDate, fmtM, ledgerTable, logPanel, moneyPanel, newLineCost, outlookPanel, placePanel, whenText } from './panels';
+import { dateText, shortDate, fmtM, perMWh, ledgerTable, logPanel, moneyPanel, newLineCost, outlookPanel, placePanel, whenText } from './panels';
 import * as store from './storage';
 
 type Tab = 'outlook' | 'place' | 'money' | 'log';
@@ -282,7 +282,7 @@ class App {
       <div class="speed">${([0, 1, 2, 4] as Speed[]).map((v) => `<button class="${sp === v ? 'on' : ''}" data-act='{"kind":"speed","v":${v}}' title="${v === 0 ? 'Pause (space)' : v + '× speed'}">${v === 0 ? '❚❚' : v + '×'}</button>`).join('')}</div>
       <div class="chip hoverable ${cashCls}" data-tip="cash">Cash <b>${fmtM(s.cash)}</b></div>
       <div class="chip hoverable ${apprCls}" data-tip="approval">Approval <b>${s.approval.toFixed(0)}</b></div>
-      <div class="chip price" data-tip="price">Price <button class="btn small" data-act='{"kind":"price","d":-1}'>−</button><input id="priceInput" value="${s.price}" ${document.activeElement?.id === 'priceInput' ? '' : ''}><button class="btn small" data-act='{"kind":"price","d":1}'>+</button><span class="${Math.abs(gap) > 0.02 ? (gap > 0 ? 'badtxt' : 'good') : 'muted'}">fair ${s.fair.toFixed(0)}</span></div>
+      <div class="chip price" data-tip="price">Price <button class="btn small" data-act='{"kind":"price","d":-1}'>−</button><span class="cur">§</span><input id="priceInput" value="${s.price}" title="Retail price, § per MWh"><span class="muted perunit">/MWh</span><button class="btn small" data-act='{"kind":"price","d":1}'>+</button><span class="${Math.abs(gap) > 0.02 ? (gap > 0 ? 'badtxt' : 'good') : 'muted'}">fair §${s.fair.toFixed(0)}</span></div>
       <div class="spacer"></div>
       <div class="chip" title="Score so far">Score <b>${Math.round(s.score)}</b></div>
       <button class="btn" data-act='{"kind":"menu"}'>Menu</button>`;
@@ -383,7 +383,7 @@ class App {
       return `<b>Cash ${fmtM(s.cash)}</b><br><span class="muted">Credit limit ${fmtM(s.creditLimit)}</span>${ledgerTable(s.ledger.cash, s.lastLedger.cash, fmtM)}`;
     }
     if (kind === 'price') {
-      return `<b>Retail price ${s.price}/MWh</b><br>Customers think <b>${s.fair.toFixed(1)}</b> is fair. It drifts up slowly and follows fuel costs with a lag.<br>Above fair costs approval every season; below fair earns it back at half the rate. Sudden big rises cost extra.`;
+      return `<b>Retail price ${perMWh(s.price, s.price % 1 ? 1 : 0)}</b><br>Customers think <b>${perMWh(s.fair, 1)}</b> is fair. It drifts up slowly and follows fuel costs with a lag.<br>Above fair costs approval every season; below fair earns it back at half the rate. Sudden big rises cost extra.`;
     }
     return '';
   }

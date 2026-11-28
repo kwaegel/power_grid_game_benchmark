@@ -12,7 +12,10 @@ import { gasPriceNow, unitAgeYears, yearOf, isFlooded } from '../sim/model';
 import { lineUsable, releasePrice } from '../sim/dispatch';
 import { escapeHtml, noticeHtml } from './advisor';
 
-export const fmtM = (v: number) => `${v < 0 ? '−' : ''}${Math.abs(v).toFixed(Math.abs(v) < 10 ? 2 : 1)} M`;
+// Money: the valley's unnamed currency is written §. Totals are in millions; energy prices per MWh.
+export const CUR = '§';
+export const fmtM = (v: number) => `${v < 0 ? '−' : ''}${CUR}${Math.abs(v).toFixed(Math.abs(v) < 10 ? 2 : 1)} M`;
+export const perMWh = (v: number, digits = 0) => `${CUR}${v.toFixed(digits)}/MWh`;
 const act = (o: object) => `data-act='${JSON.stringify(o).replace(/'/g, '&#39;')}'`;
 
 export function dateText(t: number): string {
@@ -59,7 +62,7 @@ function unitCard(g: Game, u: Unit): string {
   if (u.status !== 'building') {
     html += `<span>Output</span><span>${out >= 0 ? Math.round(out) + ' MW' : 'charging ' + Math.round(-out) + ' MW'}</span>`;
     html += `<span>Age</span><span>${age.toFixed(1)} of ${u.life} years${age > u.life ? ' <span class="pill low">past design life</span>' : age > u.life - 2 ? ' <span class="pill mid">nearly worn out</span>' : ''}</span>`;
-    if (storage) html += `<span>Stored</span><span>${Math.round(u.stored)} MWh (${Math.round((100 * u.stored) / Math.max(1, u.energy))}%) · release above ${Math.round(releasePrice(u))}/MWh</span>`;
+    if (storage) html += `<span>Stored</span><span>${Math.round(u.stored)} MWh (${Math.round((100 * u.stored) / Math.max(1, u.energy))}%) · release above ${perMWh(releasePrice(u))}</span>`;
     if (u.type === 'coal') html += `<span>Coal stock</span><span>${g.coalDaysHeld().toFixed(1)} days</span>`;
   } else {
     html += `<span>Progress</span><span><div class="bar"><div style="width:${(100 * (1 - u.buildLeft / u.buildTotal)).toFixed(0)}%"></div></div></span>`;
@@ -98,7 +101,7 @@ function buildMenu(g: Game, nodeId: string): string {
     const afford = s.cash - deposit >= -s.creditLimit;
     const reason = !ok ? (tp === 'nuclear' ? 'coast or river, away from towns' : tp === 'hydro' ? 'needs a river' : tp === 'pumped' ? 'needs a hill' : 'not here') : !afford ? 'not enough credit' : '';
     const fit = tp === 'wind' ? (def.traits.includes('ridge') ? ' · great wind' : def.traits.includes('coast') ? ' · steady wind' : ' · weak wind') : tp === 'solar' ? (def.traits.includes('plain') ? ' · great sun' : '') : '';
-    return `<button class="buildopt" ${ok && afford ? act({ kind: 'build', type: tp, node: nodeId }) : 'disabled'} title="${spec.name}: ${spec.mw} MW${spec.energy ? ', ' + spec.energy + ' MWh' : ''}. Upkeep ${(spec.upkeep * infl(s.tick)).toFixed(2)} M/yr. ${tp === 'gas' ? 'Runs on gas at the market price.' : tp === 'coal' ? 'Burns coal; slow to ramp; cannot go below 40%.' : tp === 'nuclear' ? 'Must run at 80-100%.' : ''}">
+    return `<button class="buildopt" ${ok && afford ? act({ kind: 'build', type: tp, node: nodeId }) : 'disabled'} title="${spec.name}: ${spec.mw} MW${spec.energy ? ', ' + spec.energy + ' MWh' : ''}. Upkeep ${fmtM(spec.upkeep * infl(s.tick))}/yr. ${tp === 'gas' ? 'Runs on gas at the market price.' : tp === 'coal' ? 'Burns coal; slow to ramp; cannot go below 40%.' : tp === 'nuclear' ? 'Must run at 80-100%.' : ''}">
       <div class="nm">${spec.name} <span class="muted" style="font-weight:600">${spec.mw} MW</span></div>
       <div class="sub">${fmtM(cost)} · ${seasons.toFixed(seasons % 1 ? 1 : 0)} seasons${fit}</div>
       ${reason ? `<div class="sub badtxt">${reason}</div>` : ''}</button>`;
@@ -140,7 +143,7 @@ export function placePanel(g: Game, sel: { kind: 'node' | 'line'; id: string } |
   } else {
     if (def.kind === 'interconnector') {
       const nb = g.world.neighbour(s.tick);
-      html += `<div class="kv"><span>Available</span><span>${Math.round(nb.avail * P.interconnectorMW)} of ${P.interconnectorMW} MW</span><span>Import price</span><span>${Math.round(nb.price)}/MWh</span><span>Export price</span><span>${Math.round(nb.exportPrice)}/MWh</span></div><div class="muted" style="font-size:12.5px;margin-top:4px">The neighbours share our weather. In a regional cold snap their prices soar and they have little to spare.</div>`;
+      html += `<div class="kv"><span>Available</span><span>${Math.round(nb.avail * P.interconnectorMW)} of ${P.interconnectorMW} MW</span><span>Import price</span><span>${perMWh(nb.price)}</span><span>Export price</span><span>${perMWh(nb.exportPrice)}</span></div><div class="muted" style="font-size:12.5px;margin-top:4px">The neighbours share our weather. In a regional cold snap their prices soar and they have little to spare.</div>`;
     } else if (def.kind === 'junction') {
       html += `<div class="muted">A substation where lines meet. Nothing can be built here.</div>`;
     } else if (def.kind === 'site') {
@@ -250,8 +253,8 @@ export function moneyPanel(g: Game): string {
   // fuel
   const gp = g.world.gasPrice(s.tick);
   html += `<div class="card"><h3>Fuel</h3><div class="kv">
-    <span>Gas market</span><span>${Math.round(gp)}/MWh</span>
-    <span>We pay</span><span>${Math.round(gasPriceNow(s, g.world, s.tick))}/MWh ${s.gasFixedPrice ? '<span class="pill ok">fixed this year</span>' : '<span class="pill info">daily price</span>'}</span></div>
+    <span>Gas market</span><span>${perMWh(gp)}</span>
+    <span>We pay</span><span>${perMWh(gasPriceNow(s, g.world, s.tick))} ${s.gasFixedPrice ? '<span class="pill ok">fixed this year</span>' : '<span class="pill info">daily price</span>'}</span></div>
     <div class="row" style="margin-top:6px"><span style="font-size:12.5px">Next year: fix gas at ${(P.gasFixPremium * 100).toFixed(0)}% over the price on new year's day</span><button class="btn small ${s.gasFixNext ? 'primary' : ''}" ${act({ kind: 'gasFix', on: !s.gasFixNext })}>${s.gasFixNext ? 'Fixing ✓' : 'Float'}</button></div>
     <div class="row" style="margin-top:6px"><span style="font-size:12.5px">Coal stockpile target: <b>${s.coalStockDays} days</b> (holding ${g.coalDaysHeld().toFixed(1)})</span></div>
     <input type="range" min="2" max="60" step="1" value="${s.coalStockDays}" data-range='${JSON.stringify({ kind: 'coalStock' })}'></div>`;

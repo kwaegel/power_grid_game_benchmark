@@ -180,6 +180,8 @@ Next things to try:
 ## What changed after looking at screenshots
 
 ### Second pass, after play-testing feedback
+- **Money had no symbol.** Prices and money now use § everywhere: totals as "§6.00 M", energy prices as "§60/MWh". The currency is deliberately unnamed, in keeping with the design's no-real-prices rule. This covers the header price and fair price, the border link's import and export prices, gas prices, storage release prices, build and upgrade costs, the ledgers, and the advisor's notices.
+- **The advisor bubble's height cap was a mistake** (it hid the tutorial's Next button). The bubble now grows to fit its text.
 - **The map was cramped.** Icons and labels overlapped, worst at 1280×800. Fixes:
   - The map fills the canvas, with independent horizontal and vertical scales (within 25% of each other).
   - Node art scales with the map, down to 62%.
