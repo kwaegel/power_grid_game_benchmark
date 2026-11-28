@@ -3,6 +3,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Game } from '../src/sim/game.js';
+import { INTERCONNECTOR_CAPACITY, COLD_SNAP_IMPORT_FRAC, IMPORT_PRICE_COLD_MULTIPLIER, TICKS_PER_YEAR, TICKS_PER_SEASON } from '../src/sim/constants.js';
+import { yearOfTick } from '../src/sim/weather.js';
+import { demandFactor, electrificationLevelFor } from '../src/sim/demand.js';
 
 // Helper: play N ticks with scripted actions
 function play(seed, action, ticks, opts = {}) {
@@ -99,4 +102,50 @@ test('simultaneous same-seed runs with different policies diverge (not trivially
   const a = play(9, 'gasOnly', 200);
   const b = play(9, 'sensibleMixed', 200);
   assert.notEqual(a.cash, b.cash);
+});
+
+test('cold snap makes imports dearer and scarcer (design subtle)', () => {
+  const g = new Game({ seed: 5, mode: 'standard' });
+  const cold = g.events.find(ev => ['coldSnap', 'stillCold', 'iceStorm'].includes(ev.type));
+  assert.ok(cold, 'expected a cold-snap-type event in the schedule');
+  const t = cold.tick + Math.floor(cold.dur / 2);
+  const active = g._activeEvents(t);
+  const effects = g._eventEffects(active);
+  assert.equal(effects.coldSnapActive, true, 'cold event should set coldSnapActive');
+  // availability shrinks
+  assert.equal(g._importCap(effects), Math.round(INTERCONNECTOR_CAPACITY * COLD_SNAP_IMPORT_FRAC));
+  // price multiplies
+  const bands = g._suppliesForState(new Map(), g._weatherAt(t), effects, t);
+  const imp = bands.find(s => s.key === '__interconnector__');
+  assert.ok(imp, 'interconnector should be a supply');
+  assert.equal(imp.cap, Math.round(INTERCONNECTOR_CAPACITY * COLD_SNAP_IMPORT_FRAC));
+  assert.ok(Math.abs(imp.cost - IMPORT_PRICE_COLD_MULTIPLIER * g.importPrice) < 1e-9,
+    `import cost ${imp.cost} should be ${IMPORT_PRICE_COLD_MULTIPLIER}x base ${g.importPrice}`);
+  // ordinary days: full availability, base price
+  const quiet = g._eventEffects([]);
+  assert.equal(g._importCap(quiet), INTERCONNECTOR_CAPACITY);
+  const quietBands = g._suppliesForState(new Map(), g._weatherAt(t), quiet, t);
+  const quietImp = quietBands.find(s => s.key === '__interconnector__');
+  assert.equal(quietImp.cap, INTERCONNECTOR_CAPACITY);
+  assert.equal(quietImp.cost, g.importPrice);
+});
+
+test('winter evening peak grows faster than average over the charter (design subtle)', () => {
+  const g = new Game({ seed: 2, mode: 'standard' });
+  const consumers = g._consumers();
+  const totalAt = (tick) => consumers.reduce((s, c) =>
+    s + demandFactor(tick, c, g._weatherAt(tick), g.retailPrice, g.fairPrice, 1, electrificationLevelFor(yearOfTick(tick)), false, g.seed), 0);
+  const ratio = (year) => {
+    // winter season start of the given year (ticks: 3 seasons in)
+    const winterStart = (year - 1) * TICKS_PER_YEAR + 3 * TICKS_PER_SEASON;
+    const dayAvg = [];
+    for (let h = 0; h < 24; h++) dayAvg.push(totalAt(winterStart + h));
+    const avg = dayAvg.reduce((a, b) => a + b, 0) / dayAvg.length;
+    // hour 19 = 19 ticks into the day (24 ticks/day)
+    return totalAt(winterStart + 19) / avg;
+  };
+  const early = ratio(2);
+  const late = ratio(13);
+  assert.ok(early > 1.1, `winter evening peak should exceed day average (early ratio ${early.toFixed(2)})`);
+  assert.ok(late > early, `peak should grow faster than average: early ${early.toFixed(2)} vs late ${late.toFixed(2)}`);
 });

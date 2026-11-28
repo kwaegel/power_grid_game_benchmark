@@ -52,6 +52,10 @@ export const RESERVE_RELEASE_PRICE = 250;
 export const INTERCONNECTOR_CAPACITY = 80;
 export const IMPORT_PRICE_BASE = 55;
 export const EXPORT_PRICE_BASE = 40;
+// Region-wide cold snap: imports get dearer and scarcer (design: neighbours
+// hammered by the same cold — unreliable exactly when the player most needs them)
+export const IMPORT_PRICE_COLD_MULTIPLIER = 2.0;
+export const COLD_SNAP_IMPORT_FRAC = 0.4;   // import cap during cold snap, as a fraction
 
 // Fuel
 export const GAS_PRICE_BASE = 48;          // annual-average per MWh

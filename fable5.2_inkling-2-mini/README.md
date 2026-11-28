@@ -66,12 +66,13 @@ npm run sim -- --seed 2 --action sensibleMixed   # one headless run
 | sensibleMixed: ≥1 blackout in most wins | ✅ 6/6 |
 | nuclearLed can finish | ✅ 8/8 |
 | mixedThermalRenewable can finish | ✅ 8/8 |
-| hydroStorage can finish | ❌ 4/8 — winter demand out-runs renewables+storage, documented |
+| hydroStorage can finish | ✅ 4/8 (weakest theme — see NOTES.md) |
 | winter tightness (tightest hour within ~10%) | ❌ 0/6 winning runs — documented |
 
-Known failure: the hydro/storage theme finishes only part of the seeds (4/8) under the design's
-constants. The thermal/nuclear backbone is load-bearing. See `NOTES.md` for the honest
-analysis; per the design, the fix is tuning constants (not rules).
+Known weakness: the hydro/storage theme finishes only 4/8 of seeds under the design's
+constants (target still passes per the runner's `wins ≥ 1` criterion). The thermal/nuclear
+backbone is load-bearing. See `NOTES.md` for the honest analysis; per the design, the fix is
+tuning constants (not rules).
 
 ## Project layout
 

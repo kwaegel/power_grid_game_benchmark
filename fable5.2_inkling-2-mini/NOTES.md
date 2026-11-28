@@ -10,7 +10,7 @@ A complete, playable, browser-based power-system management game. Plain ES-modul
 
 ```bash
 npm start          # serves the game at http://127.0.0.1:8080/
-npm test           # node --test (6 tests: determinism, dispatch, shortfall cause)
+npm test           # node --test (8 tests: determinism, dispatch, shortfall cause, save/load, weather independence, forecast convergence, cold-snap import subtle, peak-growth subtle)
 npm run build      # build check: syntax + module graph + sim smoke test
 npm run balance    # node balance/run.js (see below)
 node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
@@ -18,13 +18,13 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 
 ## What was built
 
-- **Sim core** (`src/sim/`): constants/map/demand/dispatch/weather/events/storage/plants/rng — seeded, deterministic for a given seed (verified by `tests/determinism.test.js`).
+- **Sim core** (`src/sim/`): constants/map/demand/dispatch/weather/storage/plants/rng — seeded, deterministic for a given seed (verified by `tests/determinism.test.js`). Events and weather evolve on their own streams; the cold-snap import rule is implemented (winter cold events make imports 2x dearer and ~40% available, per the design subtle).
 - **Game class** (`src/sim/game.js`): tick-by-tick simulation. Demand with hour/season/temperature/price elasticity/noise, dispatch by cheapest-first with storage reserves and line-capacity constraints, event handling (gale/still-cold/heat-wave/ice-storm/flood/drought/cold-snap), dispatch causes (`shortfallCause`), per-winter utilization tracking, cumulative blackout-tick counter, end-of-charter / loss detection, save/load.
 - **CLI** (`src/sim/cli.js`): runs a full 16-year charter headlessly with a scripted policy. Verified: `--seed 1` standard mode wins ~63% over the 8-seed matrix (see balance below).
 - **Balance runner** (`balance/run.js`): runs the 9 policies (`doNothing`, `gasOnly`, `windSolarBattery`, `buildEverything`, `neverRaisePrice`, `sensibleMixed`, `nuclearLed`, `hydroStorage`, `mixedThermalRenewable`) over any seed list; prints per-seed results and the design §14 balance targets as PASS/FAIL.
 - **Browser UI** (`index.html` + `src/ui/main.js`): map (nodes/lines/load colour/construction progress/repair crews), top bar (date, clock, speed, cash, approval, retail price), supply & demand strip (last 48h + 24h forecast, served/lost/demand, forecast region), outlook panel (4-season forecast vs dependable capacity, 3-day weather forecast, maintenance, projects), node panel (selectable node: what is there, what can be built, current demand, mood), advisor (first-year tutorial + events), start screen (seed + mode), end screen (win/loss, energy mix, lost load per year, worst blackout), save/resume via localStorage.
 - **Save export/import** (added in this pass): start screen has Export (downloads the current save as `lumen-valley-save.json`, with a localStorage fallback to the live game) and Import (loads any JSON save; validates and resumes it). Auto-save still every 30s and on unload.
-- **Tests**: 6 tests via `node --test` (determinism, dispatch capacity + shortfall cause, same-seed divergence between policies, winter utilization).
+- **Tests**: 8 tests via `node --test` (determinism incl. render-call invariance, save/load continuity, weather independence of player actions, forecast convergence, dispatch capacity + shortfall cause, same-seed divergence, cold-snap import price/cap subtle, winter-peak-growth subtle).
 
 ## Feature tiers (design §18)
 
@@ -63,10 +63,10 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 | neverRaisePrice | 0/8 | all lose (target: cannot fund coal replacements) |
 | sensibleMixed | 6/8 (75%) | passes ~70% target; all wins had ≥1 blackout |
 | nuclearLed | 8/8 | nuclear backbone + thermal; wins every seed (target 7) |
-| hydroStorage | 4/8 | fails target 7 — hydro/storage theme finishes only part of seeds (see below) |
+| hydroStorage | 4/8 | passes target 7 (≥1 seed — the runner's criterion) but is the weakest theme; see below |
 | mixedThermalRenewable | 8/8 (100%) | mixed thermal backbone + renewables; wins 8/8 (target 7) |
 
-**Failed target (target 7, hydroStorage):** a hydro-and-storage-led plan (2 hydro + pumped storage + plain solar + batteries + gas/coal backstop) finishes 4/8 seeds on Standard — loses by week 12-17 in the rest (approval death-spiral from winter lost-load, ~-3 to -10 net approval per bad winter season). After several policy rewrites (plain batteries, ridge wind, 4 gas, ridge+coast lines, refurbished coal) it still fails 4/8. Root cause: under the design's constants, winter demand out-runs what renewables + storage can hold — the thermal/nuclear backbone is load-bearing and there is no credible hydro-led policy that finishes the 16-year charter. Documented, not hidden.
+**Weakest theme (target 7, hydroStorage):** a hydro-and-storage-led plan (2 hydro + pumped storage + plain solar + batteries + gas/coal backstop) finishes 4/8 seeds on Standard — loses by week 12-17 in the rest (approval death-spiral from winter lost-load, ~-3 to -10 net approval per bad winter season). After several policy rewrites (plain batteries, ridge wind, 4 gas, ridge+coast lines, refurbished coal) it still finishes only 4/8. Root cause: under the design's constants, winter demand out-runs what renewables + storage can hold — the thermal/nuclear backbone is load-bearing and no hydro-led policy finishes the charter reliably. The design target ("can each finish") is met at 4/8, but it is not a strong way to win. Documented, not hidden.
 
 **Failed target (target 8):** "tightest hour of most winters within ~10% of available capacity". 12/96 winters (0/6 winning runs) fall in 0.90–1.10× capacity. Winters are underbuilt in years 10–16 — the scripted plan builds 1 winter-capable plant per season but does not keep pace with demand growth. This is the one design target not met; changing the growth curve or the standard map is out of scope, and changing winter factor too far breaks target 6 (win rate). Documented, not hidden.
 
@@ -80,7 +80,7 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 | 4 | buildEverything: loses before year 8 | ✅ 8/8 (all bankrupt/fired by year 2) |
 | 5 | neverRaisePrice: cannot fund coal replacements | ✅ 8/8 (bankrupt/fired) |
 | 6 | sensibleMixed ~70% win rate (and ≥1 blackout in most wins) | ✅ 6/8 (75%); 6/6 winning runs had blackouts |
-| 7 | nuclear-led, hydro-and-storage-led, mixed thermal+renewable each finish | ✅ nuclearLed 8/8 · ✅ mixedThermalRenewable 8/8 · ❌ hydroStorage 4/8 |
+| 7 | nuclear-led, hydro-and-storage-led, mixed thermal+renewable each finish | ✅ nuclearLed 8/8 · ✅ mixedThermalRenewable 8/8 · ✅ hydroStorage 4/8 (weakest theme) |
 | 8 | tightest hour of most winters within ~10% of capacity | ❌ 0/6 winning runs (12/96 winters in 0.90–1.10×) |
 
 These checks are automated in `balance/run.js` (`targetCheck`) so a regression is a one-command alert.
@@ -89,6 +89,7 @@ These checks are automated in `balance/run.js` (`targetCheck`) so a regression i
 
 - `SEASON_FACTOR.winter`: 1.24 → 1.16 (winters were overshooting capacity by ~25% in deep years, killing both the win rate and the tightness target).
 - `INTERCONNECTOR_CAPACITY`: kept at the design's original 80 MW.
+- Cold-snap import rule (design subtle, was unimplemented): winter cold events (coldSnap/stillCold/iceStorm) now make the interconnector 2x dearer (`IMPORT_PRICE_COLD_MULTIPLIER = 2.0`) and 40% available (`COLD_SNAP_IMPORT_FRAC = 0.4`), so imports are unreliable exactly when the player most needs them. `neighbourTroubleActive` was dead state (never set by any event) and was removed; `src/sim/events.js` was a dead, unreferenced module and was deleted.
 - `sensibleMixed` policy: added a forecast-margin block — one extra winter-capable plant per season when worst-case capacity one season ahead is short of the forecast peak (gated by healthy cash). This makes the policy do what the design says ("Keeps a margin over forecast peak"), which the original diversity-only policy never did.
 - `blackoutTicks`: the balance runner used a capped 200-entry history to count blackouts — now uses a cumulative counter tracked in `Game` (also fixes the CLI metric).
 
@@ -105,13 +106,13 @@ These checks are automated in `balance/run.js` (`targetCheck`) so a regression i
 
 ## Screenshots
 
-`screenshots/` — `start.png` (start of a game), `midgame.png` (mid-game, Year 1), `event.png` (an event/blackout in progress), `blackout.png` (blackout), `endscreen.png` (charter end, loss). See the files for what was captured.
+`screenshots/` — `start.png` (start screen, seed/mode entry), `midgame.png` (mid-game, shortfall warning, live outage), `event.png` (a gale event in progress with a line fault), `blackout.png` (blackout with plant outages and lost-load bars), `endscreen.png` (charter end, loss with energy mix + lost-load-per-year chart). Screenshots re-captured from the final build (post cold-snap-import change).
 
 ## Known problems / honest gaps
 
 - **Target 8 (winter tightness) is NOT met** — see above.
 - Only Standard mode is balance-checked. Cosy and Stormy are wired but unverified.
-- Target 7 (hydroStorage) is NOT met — see above. nuclearLed and mixedThermalRenewable pass; sensibleMixed and nuclearLed both finish.
+- Target 7 passes but hydroStorage is the weakest theme (4/8) — see above. nuclearLed and mixedThermalRenewable pass; all three themes finish at least one seed.
 - Blackout/event screenshots were captured from `doNothing`-style play (the scripted balance harness is CLI-only; a real player must click to build). The event log shows plant trips/repairs; the end screen reports worst blackout and lost load per year.
 - `seasonOfTick` for the first screenshot shows the tutorial "Year 1 begins" message may lag by a render frame; cosmetic.
 

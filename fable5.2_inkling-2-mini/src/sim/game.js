@@ -10,7 +10,7 @@ import {
   PLANT_TYPES,
   STORAGE_CHARGE_PRICE,
   RESERVOIR_CAPACITY,
-  INTERCONNECTOR_CAPACITY, IMPORT_PRICE_BASE, EXPORT_PRICE_BASE,
+  INTERCONNECTOR_CAPACITY, IMPORT_PRICE_BASE, EXPORT_PRICE_BASE, IMPORT_PRICE_COLD_MULTIPLIER, COLD_SNAP_IMPORT_FRAC,
   GAS_PRICE_BASE, COAL_PRICE_BASE,
   CREDIT_LIMIT_LAST_YEAR_INCOME_MULTIPLIER, INTEREST_BASE,
   FAIR_PRICE_DRIFT_PER_YEAR,
@@ -398,13 +398,16 @@ export class Game {
   }
 
   _eventEffects(active) {
-    const e = { heatWaveActive: false, eclipseActive: false, floodActive: false, stillColdActive: false, droughtActive: false, galeActive: false, neighbourTroubleActive: false };
+    // Cold-snap-style winter events make the interconnector dearer and scarcer
+    // (design subtle: imports are unreliable exactly when the player needs them).
+    const e = { heatWaveActive: false, eclipseActive: false, floodActive: false, stillColdActive: false, droughtActive: false, galeActive: false, coldSnapActive: false };
     for (const ev of active) {
       if (ev.type === 'heatWave') e.heatWaveActive = true;
       if (ev.type === 'stillCold') e.stillColdActive = true;
       if (ev.type === 'flood') e.floodActive = true;
       if (ev.type === 'drought') e.droughtActive = true;
       if (ev.type === 'gale') e.galeActive = true;
+      if (ev.type === 'coldSnap' || ev.type === 'stillCold' || ev.type === 'iceStorm') e.coldSnapActive = true;
     }
     return e;
   }
@@ -470,8 +473,10 @@ export class Game {
   // ------------------------------------------------------------------
   _suppliesForState(actualOutputs, weather, effects, tick) {
     const supplies = [];
-    if (this._importCap(effects) > 0) {
-      supplies.push({ key: '__interconnector__', siteId: 'interconnector', cap: this._importCap(effects), cost: this.importPrice });
+    const importCap = this._importCap(effects);
+    if (importCap > 0) {
+      const importCost = effects && effects.coldSnapActive ? this.importPrice * IMPORT_PRICE_COLD_MULTIPLIER : this.importPrice;
+      supplies.push({ key: '__interconnector__', siteId: 'interconnector', cap: importCap, cost: importCost });
     }
     for (const plant of this.plants) {
       if (plant.status !== 'online') continue;
@@ -484,7 +489,8 @@ export class Game {
   }
 
   _importCap(effects) {
-    return effects && effects.neighbourTroubleActive ? 0 : INTERCONNECTOR_CAPACITY;
+    if (effects && effects.coldSnapActive) return Math.round(INTERCONNECTOR_CAPACITY * COLD_SNAP_IMPORT_FRAC);
+    return INTERCONNECTOR_CAPACITY;
   }
 
   _interruptibleCostMap() {
