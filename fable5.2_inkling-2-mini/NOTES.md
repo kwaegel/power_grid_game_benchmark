@@ -106,7 +106,7 @@ These checks are automated in `balance/run.js` (`targetCheck`) so a regression i
 
 ## Screenshots
 
-`screenshots/` — `start.png` (start screen, seed/mode entry), `midgame.png` (mid-game, shortfall warning, live outage), `event.png` (a gale event in progress with a line fault), `blackout.png` (blackout with plant outages and lost-load bars), `endscreen.png` (charter end, loss with energy mix + lost-load-per-year chart). Screenshots re-captured from the final build (post cold-snap-import change).
+`screenshots/` — `start.png` (start screen, seed/mode entry), `midgame.png` (mid-game, shortfall warning, live outage), `event.png` (event in progress: advisor event entry, shortfall banner, shortfall line, red forecast segments), `blackout.png` (blackout with plant outages and lost-load bars), `endscreen.png` (charter end, loss with energy mix + lost-load-per-year chart). Screenshots re-captured from the final build (post cold-snap-import change).
 
 ## Known problems / honest gaps
 
