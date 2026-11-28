@@ -1298,6 +1298,9 @@ export class Game {
     if (action === 'buildEverything') return this._actBuildEverything();
     if (action === 'neverRaisePrice') return this._actNeverRaisePrice();
     if (action === 'sensibleMixed') return this._actSensibleMixed();
+    if (action === 'nuclearLed') return this._actNuclearLed();
+    if (action === 'hydroStorage') return this._actHydroStorage();
+    if (action === 'mixedThermalRenewable') return this._actMixedThermalRenewable();
     return this._actAccept();
   }
 
@@ -1353,20 +1356,9 @@ export class Game {
 
   _actSensibleMixed() {
     // Sensible mixed plan: keep margin over peak, diversify, hedge fuel.
-    // First, keep a margin over the forecast peak — build a winter-capable
-    // plant if the worst-case capacity one season ahead is short of it.
-    // Margin check — at most one extra winter-capable plant per season, only
-    // when the worst-case capacity one season ahead is short of the forecast
-    // peak and cash is healthy.
-    const marginSeason = Math.floor(this.tick / TICKS_PER_SEASON);
-    if (this._marginSeason !== marginSeason) {
-      this._marginSeason = marginSeason;
-      const worstCap = this._worstCapacityOver(144);
-      const peakDemand = this._forecastPeakDemand(144);
-      if (peakDemand > 0 && worstCap < peakDemand * 1.08 && this.cash >= PLANT_TYPES.gas.cost + 1_000_000) {
-        this._buildCheapestCovering(peakDemand * 1.08 - worstCap);
-      }
-    }
+    // Keep a margin over the forecast peak — build a winter-capable plant if
+    // the worst-case capacity one season ahead is short of it.
+    this._marginCheck();
     // Diversify: keep a fixed mix of gas, solar, wind, battery, hydro, nuclear.
     // Build at most 1 plant per season (every 144 ticks) to keep cash healthy.
     let gasPlants = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
@@ -1438,8 +1430,178 @@ export class Game {
     this.setPrice(Math.max(20, this.fairPrice - 2));
     return true;
   }
+  // Nuclear-led plan: nuclear as the heavy-load backbone, a coal backbone kept
+  // refurbished, gas only as a bridge, coast lines so nuclear reaches towns.
+  _actNuclearLed() {
+    // Sensible discipline, nuclear-led theme: heavy thermal backbone with
+    // nuclear at the coast (built ASAP), a few renewables only to hold winter.
+    this._marginCheck(['coal', 'gas', 'hydro', 'wind', 'solar']);
+    if (!this._builtNuclear && this.cash >= PLANT_TYPES.nuclear.cost + 500_000) {
+      if (this.addPlant('nuclear', 'coast')) this._builtNuclear = true;
+    }
+    if (!this._builtNuclear2 && this._builtNuclear && this.cash >= PLANT_TYPES.nuclear.cost + 500_000) {
+      if (this.addPlant('nuclear', 'coast')) this._builtNuclear2 = true;
+    }
+    if (this._builtNuclear && !this._builtCoastLine && this.cash >= Math.round(distance('coast', 'stonefield')) * LINE_COST_PER_KM) {
+      if (this.addLine('coast', 'stonefield', 120, Math.round(distance('coast', 'stonefield')))) this._builtCoastLine = true;
+    }
+    if (this._builtNuclear && !this._builtCoastCannery && this.cash >= Math.round(distance('coast', 'cannery')) * LINE_COST_PER_KM) {
+      if (this.addLine('coast', 'cannery', 120, Math.round(distance('coast', 'cannery')))) this._builtCoastCannery = true;
+    }
+    let gas = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (gas < 5 && this.cash >= PLANT_TYPES.gas.cost + 300_000) {
+      if (!this.addPlant('gas', 'gas')) break;
+      gas++;
+    }
+    let windPlants = this.plants.filter(p => p.type === 'wind' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (windPlants < 2 && this.cash >= PLANT_TYPES.wind.cost + 500_000) {
+      if (this.plants.filter(p => p.type === 'wind' && p.nodeId === 'ridge' && p.status !== 'mothballed' && p.status !== 'dead').length < 2) {
+        if (this.addPlant('wind', 'ridge')) windPlants++;
+      } else if (this.addPlant('wind', 'coast')) windPlants++;
+      else break;
+    }
+    if (!this._builtPlainLine && this.cash >= Math.round(distance('plain', 'stonefield')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'stonefield', 110, Math.round(distance('plain', 'stonefield')))) this._builtPlainLine = true;
+    }
+    if (!this._builtPlainRiverford && this.cash >= Math.round(distance('plain', 'riverford')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'riverford', 100, Math.round(distance('plain', 'riverford')))) this._builtPlainRiverford = true;
+    }
+    if (!this._builtRidgeLine && this.cash >= Math.round(distance('ridge', 'millbrook')) * LINE_COST_PER_KM && this.tick > 1000) {
+      if (this.addLine('ridge', 'millbrook', 120, Math.round(distance('ridge', 'millbrook')))) this._builtRidgeLine = true;
+    }
+    if (!this._builtRidgeLine2 && this.cash >= Math.round(distance('ridge', 'riverford')) * LINE_COST_PER_KM) {
+      if (this.addLine('ridge', 'riverford', 100, Math.round(distance('ridge', 'riverford')))) this._builtRidgeLine2 = true;
+    }
+    const coalActive = this.plants.find(p => p.type === 'coal' && (p.status === 'online' || p.status === 'offline' || p.status === 'maintenance') && p.refurbishTicksLeft <= 0);
+    if (coalActive && coalActive.ageYears >= 18 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
+      if (this.refurbishPlant(coalActive.id)) this._coalRefurbished = true;
+    }
+    if (!this._builtCoal2 && this.cash >= PLANT_TYPES.coal.cost + 1_000_000 && this.tick > 2000) {
+      if (this.addPlant('coal', 'coal')) this._builtCoal2 = true;
+    }
+    if (!this._builtCoalGas && this.cash >= Math.round(distance('coal', 'gas')) * LINE_COST_PER_KM) {
+      if (this.addLine('coal', 'gas', 100, Math.round(distance('coal', 'gas')))) this._builtCoalGas = true;
+    }
+    this.setPrice(Math.max(20, this.fairPrice - 1));
+    return true;
+  }
 
-  
+  // Hydro-and-storage-led plan: hydro backbone + pumped storage charged by
+  // plain solar, moderate ridge wind, a gas backbone for winters, and the
+  // lines carrying that energy to towns.
+  _actHydroStorage() {
+    // Hydro/storage-led theme: hydro backbone + pumped storage on the plain,
+    // plain solar, hill batteries, a gas/coal winter backstop, and the lines
+    // carrying renewable output to towns.
+    this._marginCheck(['coal', 'gas', 'hydro', 'pumped', 'solar']);
+    let hydroPlants = this.plants.filter(p => p.type === 'hydro' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (hydroPlants < 2 && this.cash >= PLANT_TYPES.hydro.cost + 2_000_000 && this.tick > 1000) {
+      if (!this.addPlant('hydro', 'hydro')) break;
+      hydroPlants++;
+    }
+    if (!this._builtPumped && this.cash >= PLANT_TYPES.pumped.cost + 1_000_000 && this.tick > 1000) {
+      if (this.addPlant('pumped', 'plain')) this._builtPumped = true;
+    }
+    let solarCount = this.plants.filter(p => p.type === 'solar' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (solarCount < 3 && this.cash >= PLANT_TYPES.solar.cost + 500_000) {
+      if (!this.addPlant('solar', 'plain')) break;
+      solarCount++;
+    }
+    let gas = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    if (gas < 3 && this.cash >= PLANT_TYPES.gas.cost + 300_000) {
+      if (this.addPlant('gas', 'gas')) gas++;
+    }
+    const coalActive = this.plants.find(p => p.type === 'coal' && (p.status === 'online' || p.status === 'offline' || p.status === 'maintenance') && p.refurbishTicksLeft <= 0);
+    if (coalActive && coalActive.ageYears >= 10 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
+      if (this.refurbishPlant(coalActive.id)) this._coalRefurbished = true;
+    }
+    if (!this._builtCoal2 && this.cash >= PLANT_TYPES.coal.cost + 500_000) {
+      if (this.addPlant('coal', 'coal')) this._builtCoal2 = true;
+    }
+    let batteryPlants = this.plants.filter(p => p.type === 'battery' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (batteryPlants < 2 && this.cash >= PLANT_TYPES.battery.cost + 500_000 && solarCount >= 2) {
+      if (!this.addPlant('battery', 'hill')) break;
+      batteryPlants++;
+    }
+    if (!this._builtPlainLine && this.cash >= Math.round(distance('plain', 'stonefield')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'stonefield', 110, Math.round(distance('plain', 'stonefield')))) this._builtPlainLine = true;
+    }
+    if (!this._builtPlainRiverford && this.cash >= Math.round(distance('plain', 'riverford')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'riverford', 100, Math.round(distance('plain', 'riverford')))) this._builtPlainRiverford = true;
+    }
+    if (!this._builtCoalGas && this.cash >= Math.round(distance('coal', 'gas')) * LINE_COST_PER_KM) {
+      if (this.addLine('coal', 'gas', 100, Math.round(distance('coal', 'gas')))) this._builtCoalGas = true;
+    }
+    this.setPrice(Math.max(20, this.fairPrice - 2));
+    return true;
+  }
+
+  // Mixed thermal-and-renewable plan: coal/gas backbone plus ridge wind, plain
+  // solar, batteries, and modest pumped, no nuclear. Refurbish coal.
+  _actMixedThermalRenewable() {
+    this._marginCheck();
+    let gas = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (gas < 4 && this.cash >= PLANT_TYPES.gas.cost + 500_000) {
+      if (!this.addPlant('gas', 'gas')) break;
+      gas++;
+    }
+    let windPlants = this.plants.filter(p => p.type === 'wind' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (windPlants < 4 && this.cash >= PLANT_TYPES.wind.cost + 500_000) {
+      if (this.plants.filter(p => p.type === 'wind' && p.nodeId === 'ridge' && p.status !== 'mothballed' && p.status !== 'dead').length < 2) {
+        if (this.addPlant('wind', 'ridge')) windPlants++;
+      } else if (this.addPlant('wind', 'coast')) windPlants++;
+      else break;
+    }
+    let solarCount = this.plants.filter(p => p.type === 'solar' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (solarCount < 4 && this.cash >= PLANT_TYPES.solar.cost + 500_000) {
+      if (!this.addPlant('solar', 'plain')) break;
+      solarCount++;
+    }
+    let batteryPlants = this.plants.filter(p => p.type === 'battery' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (batteryPlants < 3 && this.cash >= PLANT_TYPES.battery.cost + 500_000 && solarCount >= 2) {
+      if (!this.addPlant('battery', 'plain')) break;
+      batteryPlants++;
+    }
+    const coalActive = this.plants.find(p => p.type === 'coal' && (p.status === 'online' || p.status === 'offline' || p.status === 'maintenance') && p.refurbishTicksLeft <= 0);
+    if (coalActive && coalActive.ageYears >= 22 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
+      this.refurbishPlant(coalActive.id);
+    }
+    if (!this._builtCoal2 && this.cash >= PLANT_TYPES.coal.cost + 500_000 && this.tick > 2000) {
+      if (this.addPlant('coal', 'coal')) this._builtCoal2 = true;
+    }
+    if (!this._builtPlainLine && this.cash >= Math.round(distance('plain', 'stonefield')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'stonefield', 110, Math.round(distance('plain', 'stonefield')))) this._builtPlainLine = true;
+    }
+    if (!this._builtPlainRiverford && this.cash >= Math.round(distance('plain', 'riverford')) * LINE_COST_PER_KM) {
+      if (this.addLine('plain', 'riverford', 100, Math.round(distance('plain', 'riverford')))) this._builtPlainRiverford = true;
+    }
+    if (!this._builtRidgeLine && this.cash >= Math.round(distance('ridge', 'millbrook')) * LINE_COST_PER_KM) {
+      if (this.addLine('ridge', 'millbrook', 120, Math.round(distance('ridge', 'millbrook')))) this._builtRidgeLine = true;
+    }
+    if (!this._builtRidgeLine2 && this.cash >= Math.round(distance('ridge', 'riverford')) * LINE_COST_PER_KM) {
+      if (this.addLine('ridge', 'riverford', 100, Math.round(distance('ridge', 'riverford')))) this._builtRidgeLine2 = true;
+    }
+    if (!this._builtCoastLine && this.cash >= Math.round(distance('coast', 'stonefield')) * LINE_COST_PER_KM) {
+      if (this.addLine('coast', 'stonefield', 100, Math.round(distance('coast', 'stonefield')))) this._builtCoastLine = true;
+    }
+    this.setPrice(Math.max(20, this.fairPrice - 2));
+    return true;
+  }
+
+  // Shared forecast-margin discipline: at most one extra plant per season when
+  // worst-case capacity one season ahead is short of the forecast peak.
+  // `themes` optionally restricts the plant types the margin build may pick.
+  _marginCheck(themes) {
+    const marginSeason = Math.floor(this.tick / TICKS_PER_SEASON);
+    if (this._marginSeason === marginSeason) return;
+    this._marginSeason = marginSeason;
+    const worstCap = this._worstCapacityOver(144);
+    const peakDemand = this._forecastPeakDemand(144);
+    if (peakDemand > 0 && worstCap < peakDemand * 1.08 && this.cash >= PLANT_TYPES.gas.cost + 1_000_000) {
+      this._buildCheapestCovering(peakDemand * 1.08 - worstCap, themes);
+    }
+  }
+
   // Worst-case available capacity over the next `hours` ticks under forecast
   // weather (deterministic for a given seed).
   _worstCapacityOver(hours) {
@@ -1475,11 +1637,11 @@ export class Game {
   // Build the plant whose size roughly covers the capacity gap.
   // Preference: winter-proof thermal backbones first (wind/solar collapse in
   // winter), then storage and renewables.
-  _buildCheapestCovering(gap) {
+  _buildCheapestCovering(gap, themes) {
     const candidates = [
       ['nuclear', 'coast'], ['coal', 'coal'], ['gas', 'gas'], ['hydro', 'hydro'],
       ['battery', 'plain'], ['pumped', 'hydro'], ['wind', 'ridge'], ['solar', 'plain'],
-    ];
+    ].filter(([type]) => !themes || themes.includes(type));
     for (const [type, nodeId] of candidates) {
       const def = PLANT_TYPES[type];
       if (this.cash < def.cost + 300_000) continue;

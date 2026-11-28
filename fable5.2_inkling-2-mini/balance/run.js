@@ -7,10 +7,10 @@
 import { Game } from '../src/sim/game.js';
 
 // Policies from the design doc
-const POLICIES = ['doNothing', 'gasOnly', 'windSolarBattery', 'buildEverything', 'neverRaisePrice', 'sensibleMixed'];
+const POLICIES = ['doNothing', 'gasOnly', 'windSolarBattery', 'buildEverything', 'neverRaisePrice', 'sensibleMixed', 'nuclearLed', 'hydroStorage', 'mixedThermalRenewable'];
 
 function parseArgs(argv) {
-  const out = { seeds: [1, 2, 3, 4, 5, 6, 7, 8], policies: ['sensibleMixed'], mode: 'standard' };
+  const out = { seeds: [1, 2, 3, 4, 5, 6, 7, 8], policies: ['doNothing', 'gasOnly', 'windSolarBattery', 'buildEverything', 'neverRaisePrice', 'sensibleMixed', 'nuclearLed', 'hydroStorage', 'mixedThermalRenewable'], mode: 'standard' };
   for (let i = 2; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--seeds') out.seeds = argv[++i].split(',').map(Number);
@@ -118,6 +118,14 @@ function targetCheck() {
     const withBlackout = wins.filter(r => r.blackoutTicks > 0).length;
     doc.push({ name: 'sensibleMixed: ~70% win rate on Standard', pass: Math.abs(wins.length / sensible.length - 0.7) <= 0.25, detail: `${wins.length}/${sensible.length} wins (${(wins.length / sensible.length * 100).toFixed(0)}%)` });
     doc.push({ name: 'sensibleMixed: ≥1 blackout in most winning runs', pass: withBlackout >= wins.length * 0.5, detail: `${withBlackout}/${wins.length} winning runs had blackouts` });
+  }
+  // 7. Several ways to win: nuclear-led, hydro-and-storage-led and mixed
+  // thermal-and-renewable plans each finish (at least one seed).
+  for (const theme of ['nuclearLed', 'hydroStorage', 'mixedThermalRenewable']) {
+    const rows2 = rows.filter(r => r.policy === theme);
+    if (!rows2.length) continue;
+    const wins = rows2.filter(r => r.result === 'win').length;
+    doc.push({ name: `${theme}: can finish`, pass: wins >= 1, detail: `${wins}/${rows2.length} wins` });
   }
   // 8. close calls: tightest hour of most winters within ~10% of available capacity
   if (sensible.length) {
