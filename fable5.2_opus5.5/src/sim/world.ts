@@ -171,13 +171,13 @@ export class World {
       const early = ey <= 2;
       const p = early ? (year === 1 ? 0.6 : 0.5) : Math.min(0.9, (0.45 + 0.04 * ey) * freq);
       const roll = ws.next();
-      const { dur, startDay } = placeDays(early ? 2 : 3, early ? 3 : 5);
-      const sv = early ? 0.55 : Math.min(1.5, (0.8 + 0.035 * ey + ws.range(-0.1, 0.15)) * sev);
+      const { dur, startDay } = placeDays(early ? 2 : 3, early ? 2 : 5);
+      const sv = early ? 0.3 : Math.min(1.5, (0.9 + 0.03 * ey + ws.range(-0.1, 0.15)) * sev);
       const lead = ws.int(48, 72);
       if (roll < p) {
         const from = t0 + startDay * TICKS_PER_DAY + ws.int(0, 8);
         const to = Math.min(t0 + TICKS_PER_SEASON, from + dur * TICKS_PER_DAY);
-        mods.push({ from, to, dT: -7.5 * sv, windMul: 0.22, windSet: 0, cloudSet: 0.93, riverMul: 1, still: true });
+        mods.push({ from, to, dT: -10 * sv, windMul: 0.22, windSet: 0, cloudSet: 0.93, riverMul: 1, still: true });
         this.add({ kind: 'coldspell', start: from, end: to, warn: Math.max(0, from - lead), severity: sv });
         major = true;
       }
@@ -207,7 +207,7 @@ export class World {
         major = true;
       }
       // Wildfire, late summer
-      const pW = Math.min(0.5, (0.04 + 0.025 * ey) * freq * (inDrought ? 1.6 : 1));
+      const pW = Math.min(0.5, (0.025 * (ey - 1)) * freq * (inDrought ? 1.6 : 1));
       const rW = ws.next();
       const wx = ws.range(15, 90), wy = ws.range(8, 55), wr = ws.range(9, 16);
       const wFrom = t0 + ws.int(3, 5) * TICKS_PER_DAY + ws.int(8, 16), wLen = ws.int(12, 40);
@@ -382,7 +382,7 @@ export class World {
       const town = es.pick(['millbrook', 'ashford', 'fernhollow', 'kilnworks']);
       const at = t0 + es.int(0, TICKS_PER_SEASON - 8);
       const len = es.int(2, 6);
-      if (r < Math.min(0.3, (0.04 + 0.014 * ey) * freq)) this.add({ kind: 'squirrel', start: at, end: at + len, warn: at, severity: 1, target: town });
+      if (r < Math.min(0.3, 0.02 * (ey - 1) * freq)) this.add({ kind: 'squirrel', start: at, end: at + len, warn: at, severity: 1, target: town });
     }
     // Eclipse: fixed date, year 7 summer, day 3 noon
     if (s === 6 * 4 + 1) {
@@ -412,7 +412,7 @@ export class World {
     let avail = 1;
     if (this.stillCold[t]) {
       price *= 3;
-      avail = 0.3;
+      avail = 0.2;
     } else if (temp < -4) {
       price *= 1.6;
       avail = 0.6;

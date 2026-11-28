@@ -465,7 +465,7 @@ export class Game {
         // the rest of the fleet can cover recent peak demand with a 10% margin. If it never fits
         // before the year ends, it counts as skipped (risk rises next year).
         const spec = PLANTS[u.type];
-        if (spec.needsMaintenance && u.maintSeason >= 0 && u.maintDoneYear !== yearOf(t) && seasonIdx(t) >= u.maintSeason
+        if (spec.needsMaintenance && u.maintSeason >= 0 && u.maintDoneYear !== yearOf(t) && seasonIdx(t) >= u.maintSeason && (seasonIdx(t) !== 3 || u.maintSeason === 3)
           && hourOf(t) === 6 && t >= u.tripUntil && t >= u.maintUntil && this.canSpare(u, t)) {
           u.maintUntil = t + 48;
           u.maintDoneYear = yearOf(t);

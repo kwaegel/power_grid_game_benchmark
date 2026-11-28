@@ -154,7 +154,11 @@ export function gasPriceNow(state: GameState, world: World, t: number): number {
 }
 
 export function gasSupplyCap(world: World, t: number): number {
-  for (const e of world.eventsAt(t)) if (e.kind === 'gasshortage' && (e.mult ?? 1) >= 2.5) return 0.7;
+  for (const e of world.eventsAt(t)) {
+    if (e.kind !== 'gasshortage') continue;
+    if ((e.mult ?? 1) >= P.gasCrisisMult * 0.99) return P.gasCrisisSupplyCap;
+    if ((e.mult ?? 1) >= 2.5) return 0.7;
+  }
   return 1;
 }
 

@@ -19,7 +19,7 @@ const SITE_PREF: Record<PlantType, string[]> = {
   coal: ['sunnyflats', 'gullcove', 'windyridge', 'otterfalls', 'upperfell', 'fernhollow', 'millbrook', 'ashford'],
   gas: ['fernhollow', 'sunnyflats', 'gullcove', 'otterfalls', 'windyridge', 'upperfell', 'millbrook', 'ashford'],
   nuclear: ['gullcove', 'otterfalls', 'upperfell'],
-  hydro: ['upperfell', 'otterfalls'],
+  hydro: ['otterfalls', 'upperfell'],
   battery: ['fernhollow', 'sunnyflats', 'gullcove', 'windyridge', 'otterfalls', 'upperfell', 'millbrook', 'ashford'],
   pumped: ['upperfell'],
 };
@@ -193,11 +193,14 @@ interface PlanOpts {
   /** Lead technology: saved up for and ordered when the deposit plus a year of payments are covered. */
   anchor?: PlantType;
   anchorFrom?: number; // earliest year
+  anchorMax?: number; // most anchor units to order over the run
   firm: PlantType[]; // what to build for firm capacity, in order of preference
   energy: PlantType[]; // what to add for cheap energy when comfortable
   margin: number;
   neverRaise?: boolean;
   refurbishCoal?: boolean;
+  /** Spread firm capacity across the firm types: build whichever has the least installed MW. */
+  diversify?: boolean;
 }
 
 /** A planner that keeps a margin over forecast peak, diversifies, hedges fuel and adds second routes. */
@@ -220,6 +223,7 @@ export function planner(o: PlanOpts): Player {
         else if (debt > 0) prem = 0.06;
         else if (s.cash > 20) prem = 0;
         if (o.anchor && !s.units.some((u) => u.type === o.anchor)) prem = Math.max(prem, 0.07);
+        if (s.approval < 50) prem = Math.min(prem, 0.02);
         if (s.approval < 35) prem = Math.min(prem, -0.02);
         steerPrice(g, s.fair * (1 + prem));
       }
@@ -233,6 +237,12 @@ export function planner(o: PlanOpts): Player {
         for (const r of s.requests) if (r.decision === 'pending') g.act({ kind: 'connection', eventId: r.eventId, accept: true });
         upgradeCongested(g, 0.97, 3);
         if (y >= 2) secondRoutes(g, 4);
+        // flood walls where a lot of plant sits on a river
+        for (const n of NODES) {
+          if (!n.traits.includes('river') || s.floodWalls.includes(n.id)) continue;
+          const mw = s.units.filter((u) => u.node === n.id && u.status !== 'retired').reduce((a, u) => a + u.mw, 0);
+          if (mw >= 150 && headroom(g) > 4) g.act({ kind: 'floodWall', node: n.id });
+        }
         // winterise big thermal plant
         for (const u of s.units) if (!u.winterised && PLANTS[u.type].thermal && u.status === 'online' && headroom(g) > 6) g.act({ kind: 'winterise', unit: u.id });
         // ageing: refurbish or retire old plant
@@ -252,9 +262,20 @@ export function planner(o: PlanOpts): Player {
         const short = shortfall(g, o.margin, h, h + 4);
         const have = s.units.some((u) => u.type === o.anchor && u.status !== 'retired');
         const building = s.units.some((u) => u.type === o.anchor && u.status === 'building');
-        if (!building && (short > -PLANTS[o.anchor].mw * 0.3 || !have) && build(g, o.anchor, 0, 0.8)) return;
+        const ordered = s.stats.builtTypes[o.anchor] ?? 0;
+        if (!building && ordered < (o.anchorMax ?? 99) && (short > -PLANTS[o.anchor].mw * 0.3 || !have) && build(g, o.anchor, 0, 0.8)) return;
       }
-      for (const type of o.firm) {
+      let firmOrder = o.firm;
+      if (o.diversify) {
+        // Look as far ahead as the slowest firm option, then add the type we have least of.
+        const far = Math.max(...o.firm.map((tp) => readyIn(g, tp)));
+        if (shortfall(g, o.margin, far, far + 2) > 0) {
+          const mwOf = (tp: PlantType) => s.units.filter((u) => u.type === tp && u.status !== 'retired').reduce((a, u) => a + u.mw, 0);
+          const ordered = [...o.firm].sort((a, b) => mwOf(a) - mwOf(b));
+          for (const type of ordered) if (findSite(g, type) && build(g, type, 1)) return;
+        }
+      }
+      for (const type of firmOrder) {
         const horizon = readyIn(g, type);
         const short = shortfall(g, o.margin, horizon, horizon + 2);
         if (short <= 0) continue;
@@ -275,10 +296,10 @@ export function planner(o: PlanOpts): Player {
   };
 }
 
-export const sensible = planner({ name: 'sensible', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.04 });
+export const sensible = planner({ name: 'sensible', firm: ['gas', 'coal'], energy: ['wind', 'solar'], margin: 0.04, diversify: true });
 export const neverRaise = planner({ name: 'neverRaise', firm: ['gas', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.08, neverRaise: true });
 export const nuclearLed = planner({ name: 'nuclearLed', anchor: 'nuclear', anchorFrom: 2, firm: ['gas', 'battery'], energy: ['solar', 'wind'], margin: 0.08 });
-export const hydroLed = planner({ name: 'hydroLed', anchor: 'hydro', anchorFrom: 2, firm: ['pumped', 'battery'], energy: ['wind', 'solar'], margin: 0.08 });
+export const hydroLed = planner({ name: 'hydroLed', anchor: 'hydro', anchorFrom: 1, anchorMax: 2, firm: ['pumped', 'hydro', 'coal', 'battery'], energy: ['wind', 'solar'], margin: 0.08 });
 export const thermalRenewable = planner({ name: 'thermalRenewable', firm: ['coal', 'gas'], energy: ['wind', 'solar', 'battery'], margin: 0.08 });
 
 export const ALL: Player[] = [nothing, gasOnly, renewables, buildEverything, neverRaise, sensible, nuclearLed, hydroLed, thermalRenewable];

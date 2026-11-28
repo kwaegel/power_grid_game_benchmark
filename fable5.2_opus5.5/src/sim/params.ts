@@ -37,7 +37,7 @@ const any = () => true;
 export const PLANTS: Record<PlantType, PlantSpec> = {
   coal: {
     name: 'Coal', mw: 200, energy: 0, cost: 9, buildSeasons: 6, upkeep: 1.8, runCost: 24,
-    rampFrac: 0.1, minFrac: 0.4, life: 30, tripPerHour: 0.00015, needsMaintenance: true, thermal: true, allowed: any,
+    rampFrac: 0.1, minFrac: 0.4, life: 30, tripPerHour: 0.0001, needsMaintenance: true, thermal: true, allowed: any,
   },
   gas: {
     name: 'Gas', mw: 100, energy: 0, cost: 2.5, buildSeasons: 2, upkeep: 0.45, runCost: 48,
@@ -49,7 +49,7 @@ export const PLANTS: Record<PlantType, PlantSpec> = {
     allowed: (t, town) => !town && (t.includes('coast') || t.includes('river')),
   },
   hydro: {
-    name: 'Hydro dam', mw: 120, energy: 7000, cost: 10, buildSeasons: 8, upkeep: 0.72, runCost: 0,
+    name: 'Hydro dam', mw: 120, energy: 7000, cost: 8, buildSeasons: 8, upkeep: 0.45, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 60, tripPerHour: 0.0002, needsMaintenance: true, thermal: false,
     allowed: (t) => t.includes('river'),
   },
@@ -66,7 +66,7 @@ export const PLANTS: Record<PlantType, PlantSpec> = {
     rampFrac: 1, minFrac: 0, life: 15, tripPerHour: 0.0001, needsMaintenance: false, thermal: false, allowed: any,
   },
   pumped: {
-    name: 'Pumped storage', mw: 100, energy: 800, cost: 9, buildSeasons: 8, upkeep: 0.54, runCost: 0,
+    name: 'Pumped storage', mw: 100, energy: 800, cost: 7, buildSeasons: 8, upkeep: 0.35, runCost: 0,
     rampFrac: 1, minFrac: 0, life: 60, tripPerHour: 0.0001, needsMaintenance: false, thermal: false,
     allowed: (t) => t.includes('hill'),
   },
@@ -79,7 +79,7 @@ export const P = {
   startFair: 60,
 
   // Demand
-  growthPerYear: 0.05,
+  growthPerYear: 0.06,
   growthSpread: 0.015, // per-town per-year jitter (std dev)
   coldThreshold: 5,
   coldPerDeg: 0.02,
@@ -142,7 +142,7 @@ export const P = {
   suddenRiseThreshold: 0.12, // rise over a week as fraction of price
   suddenRisePenalty: 30, // per 100% of rise above threshold
   blackoutBase: 0.35,
-  blackoutDurationScale: 5,
+  blackoutDurationScale: 3,
   blackoutWinterMult: 1.5,
   grievanceDecayPerYear: 0.35,
   smokePerSeason: 1.5,
@@ -163,6 +163,7 @@ export const P = {
   gasBase: 48,
   gasWinterPremium: 0.15,
   gasCrisisMult: 3,
+  gasCrisisSupplyCap: 0.5, // share of gas plant output the network can fuel during the major crisis
   coalPrice: 24,
   importBase: 62,
   exportFrac: 0.5,

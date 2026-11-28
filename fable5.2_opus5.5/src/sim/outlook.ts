@@ -36,7 +36,7 @@ export function forecastPeak(state: GameState, world: World, season: number): nu
   const o = world.outlook(season);
   const t0 = season * TICKS_PER_SEASON;
   // design temperatures: a cold winter evening, a hot summer afternoon
-  const design = meanTempOfSeason(sIdx) + Math.max(-1.5, Math.min(1.5, o.hintedAnom)) + (sIdx === 3 ? -6 : sIdx === 1 ? 8 : -3);
+  const design = meanTempOfSeason(sIdx) + Math.max(-1.5, Math.min(1.5, o.hintedAnom)) + (sIdx === 3 ? -1 : sIdx === 1 ? 8 : -3);
   let best = 0;
   for (const hour of sIdx === 1 ? [15, 18] : [18]) {
     const t = t0 + 3 * 24 + hour;

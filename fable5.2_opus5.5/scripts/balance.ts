@@ -14,6 +14,7 @@ export interface RunResult {
   firstBigBlackoutYear: number | null; unservedMWh: number; blackouts: number; built: Record<string, number>;
   winterTight: Record<number, number>; score: number; minCash: number; worstMWh: number; coldSpellUnserved: number;
   firstLongColdUnserved: number | null; summerUnserved: number; endedInGasCrisis: boolean; hadLongCold: boolean;
+  minApproval: number; minApprovalYear: number;
 }
 
 function runOne(player: string, seed: number, mode: Mode): RunResult {
@@ -21,6 +22,7 @@ function runOne(player: string, seed: number, mode: Mode): RunResult {
   const g = Game.create(seed, mode);
   let minCash = g.state.cash;
   let summerUns = 0;
+  let minAppr = 100, minApprT = 0;
   const maxTick = CHARTER_YEARS * TICKS_PER_YEAR + 5;
   while (!g.state.ended && g.state.tick < maxTick) {
     p.tick(g);
@@ -28,6 +30,7 @@ function runOne(player: string, seed: number, mode: Mode): RunResult {
     g.step();
     if (Math.floor(g.state.tick / 144) % 4 === 1) summerUns += g.state.stats.unserved - before;
     minCash = Math.min(minCash, g.state.cash);
+    if (g.state.approval < minAppr) { minAppr = g.state.approval; minApprT = g.state.tick; }
   }
   const s = g.state;
   const blackouts = s.stats.blackouts.filter((b) => b.mwh > 1);
@@ -45,7 +48,7 @@ function runOne(player: string, seed: number, mode: Mode): RunResult {
   const endT = s.tick;
   const endedInGasCrisis = !!s.ended && s.ended.reason !== 'charter' && g.world.events.some((e) => e.kind === 'gasshortage' && (e.mult ?? 1) >= 2 && endT >= e.start && endT <= e.end + 144);
   return {
-    endedInGasCrisis, hadLongCold: firstLong !== null,
+    endedInGasCrisis, hadLongCold: firstLong !== null, minApproval: minAppr, minApprovalYear: minApprT / TICKS_PER_YEAR,
     player, seed, outcome: s.ended?.reason ?? 'running', endYear: s.tick / TICKS_PER_YEAR,
     firstBlackoutYear: blackouts.length ? Math.floor(blackouts[0].start / TICKS_PER_YEAR) + 1 : null,
     firstBigBlackoutYear: big ? Math.floor(big.start / TICKS_PER_YEAR) + 1 : null,
