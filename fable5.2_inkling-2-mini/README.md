@@ -12,17 +12,25 @@ Built with plain ES-module JavaScript: no build step, no runtime dependencies, o
 
 ```bash
 npm start          # serve the game at http://127.0.0.1:8080/
+node server.js --port 8090   # serve on a specific port
+PORT=8090 npm start          # alternative: pick the port via env var
 ```
 
 Node 22+ is all you need. The game is static files; the server is a small in-repo
 `node:http` static file server (`server.js`).
+
+Port selection: `--port` flag > `PORT` env var > default 8080. If the default
+port is already in use, the server logs the conflict and tries the next free port
+(up to 20 attempts). If you pass `--port` or set `PORT` explicitly and that port
+is taken, the server exits with an error instead of silently moving ports.
 
 ## Common commands
 
 ```bash
 npm test                          # node --test (determinism, dispatch, shortfall cause)
 npm run build                     # build check: syntax + module graph + sim smoke test
-npm start                         # serve at http://127.0.0.1:8080/
+npm start                         # serve at 127.0.0.1:8080 (next free port if busy)
+node server.js --port 8090        # serve on a specific port
 npm run balance                   # 9 policies x 8 seeds, prints §14 target checks
 npm run sim -- --seed 2 --action sensibleMixed   # one headless run
 ```
