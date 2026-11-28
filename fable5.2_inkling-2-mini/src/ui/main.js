@@ -88,9 +88,24 @@ function tickColorForLine(cap, flow) {
   return '#e0705a';
 }
 
+let mapSig = null; // signature of last-rendered map content
 function renderMap() {
   const g = game.game;
   if (!g) return;
+  // Rebuild only when the rendered content could have changed: selection,
+  // plants, lines (incl. faults), or active events. Weather text, line flow
+  // widths and flow dots are updated in place by updateLiveMapBits() instead,
+  // so the DOM under the cursor never gets swapped mid-click.
+  const activeEvents = g._activeEvents(g.tick);
+  const linesSig = g.lines.map(l => `${l.id}:${l.faultTicksLeft > 0 ? 1 : 0}`).join('|');
+  const sig = [
+    game.selected, game.selectedKind,
+    g.plants.map(p => `${p.id}:${p.status}:${p.ageYears}`).join('|'),
+    linesSig,
+    activeEvents.map(e => e.type).join('|'),
+  ].join('~');
+  if (sig === mapSig) return;
+  mapSig = sig;
   const st = g.getState();
   const weather = g._weatherAt(g.tick);
   const season = st.season;
@@ -105,8 +120,8 @@ function renderMap() {
 
   // Wind farm silhouette under weather
   s += `<g font-family="Georgia, serif" font-size="13" fill="#5a6b4a" opacity="0.85">`;
-  s += `<text x="60" y="35">${season.toUpperCase()} · Year ${st.year}</text>`;
-  s += `<text x="60" y="55">${temp.toFixed(1)}°C · ${weather.wind.toFixed(1)} m/s wind · ${Math.round(weather.cloud * 100)}% cloud</text>`;
+  s += `<text id="wm-seasonyear" x="60" y="35">${season.toUpperCase()} · Year ${st.year}</text>`;
+  s += `<text id="wm-weather" x="60" y="55">${temp.toFixed(1)}°C · ${weather.wind.toFixed(1)} m/s wind · ${Math.round(weather.cloud * 100)}% cloud</text>`;
   s += `</g>`;
 
   // Active event banner
@@ -129,16 +144,16 @@ function renderMap() {
     const fault = line.faultTicksLeft > 0;
     const w = 4 + ratio * 5;
     s += `<g class="line" data-line="${line.id}" style="cursor:pointer">`;
-    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#d8cdb8" stroke-width="${w + 3}" stroke-linecap="round"/>`;
-    s += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${fault ? '#c85a5a' : color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${fault ? '4 4' : 'none'}"/>`;
-    // flow dots
+    s += `<line class="line-base" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#d8cdb8" stroke-width="${w + 3}" stroke-linecap="round"/>`;
+    s += `<line class="line-fill" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${fault ? '#c85a5a' : color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${fault ? '4 4' : 'none'}"/>`;
+    // flow dots (static positions; per-frame updates would swap the DOM under the cursor)
     if (flow > 1 && !fault) {
       const n = Math.min(4, Math.max(1, Math.round(flow / cap * 5)));
       for (let i = 1; i <= n; i++) {
-        const t = (i / (n + 1) + (g.tick % 36) / 36 * 0.6) % 1;
+        const t = i / (n + 1);
         const fx = a.x + (b.x - a.x) * t;
         const fy = a.y + (b.y - a.y) * t;
-        s += `<circle cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="3" fill="#3a3226" opacity="0.75"/>`;
+        s += `<circle class="flow-dot" cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="3" fill="#3a3226" opacity="0.75"/>`;
       }
     }
     s += `</g>`;
@@ -209,6 +224,37 @@ function renderMap() {
       // skip — no tooltip, panel does the work
     });
   });
+}
+
+// In-place per-frame updates for values that change every tick. These touch
+// attributes/textContent only — never innerHTML — so the DOM under the cursor
+// is never swapped mid-click.
+function updateLiveMapBits() {
+  const g = game.game;
+  if (!g) return;
+  const weather = g._weatherAt(g.tick);
+  const st = g.getState();
+  const wmS = document.getElementById('wm-seasonyear');
+  if (wmS) wmS.textContent = `${st.season.toUpperCase()} · Year ${st.year}`;
+  const wmW = document.getElementById('wm-weather');
+  if (wmW) wmW.textContent = `${weather.temp.toFixed(1)}°C · ${weather.wind.toFixed(1)} m/s wind · ${Math.round(weather.cloud * 100)}% cloud`;
+  for (const line of g.lines) {
+    const el = svg.querySelector(`g.line[data-line="${line.id}"]`);
+    if (!el) continue;
+    const flow = g.lineFlow ? g.lineFlow(line.id) : 0;
+    const cap = line.cap;
+    const ratio = cap > 0 ? Math.abs(flow) / cap : 0;
+    const color = tickColorForLine(cap, flow);
+    const w = 4 + ratio * 5;
+    const base = el.querySelector('.line-base');
+    const fill = el.querySelector('.line-fill');
+    if (base) base.setAttribute('stroke-width', String(w + 3));
+    if (fill) {
+      const fault = line.faultTicksLeft > 0;
+      fill.setAttribute('stroke-width', String(w));
+      fill.setAttribute('stroke', fault ? '#c85a5a' : color);
+    }
+  }
 }
 
 function siteIcon(id) {
@@ -369,9 +415,14 @@ function renderStrip() {
 }
 
 // ---------- Outlook ----------
+let lastOutlook = 0;
 function renderOutlook() {
   const g = game.game;
   if (!g) return;
+  // Outlook has no interactive elements; throttle the 1Hz rebuild.
+  const now = Date.now();
+  if (now - lastOutlook < 1000) return;
+  lastOutlook = now;
   const out = g.outlook();
   const weather = g._weatherAt(g.tick);
   const parts = [];
@@ -401,11 +452,64 @@ function renderOutlook() {
   outlookEl.innerHTML = parts.join('');
 }
 
+let panelSig = null;
+function panelSignature(g) {
+  const sel = game.selected;
+  const kind = game.selectedKind;
+  if (!sel) return 'empty';
+  const plants = g.plants.filter(p => p.nodeId === sel);
+  const plantsSig = plants.map(p => `${p.id}:${p.status}:${p.ageYears}`).join('|');
+  if (kind === 'line') {
+    const line = g.lines.find(l => l.id === sel);
+    return ['line', sel, line ? (line.faultTicksLeft > 0 ? 1 : 0) : 'x'].join('|');
+  }
+  if (kind !== 'node') return ['?', sel].join('|');
+  const used = plants.filter(p => p.status !== 'mothballed' && p.status !== 'dead').length;
+  const plot = SITE_PLOTS[sel] || 0;
+  const afford = Object.entries(PLANT_TYPES).map(([, def]) => (g.cash >= Math.round(def.cost) ? 1 : 0)).join('');
+  const refurb = plants
+    .filter(p => p.status === 'online' && (p.ageYears >= 22 || p.type === 'coal'))
+    .map(p => (g.cash >= Math.round(PLANT_TYPES[p.type].cost * 0.4) ? 1 : 0))
+    .join('');
+  return ['node', sel, plantsSig, `${used}/${plot}`, afford, refurb].join('~');
+}
+
+// In-place per-frame panel updates for values that change every tick
+// (plant outputs, flows). Never rebuilds innerHTML — only textContent.
+function updateLivePanelBits() {
+  const g = game.game;
+  if (!g) return;
+  const sel = game.selected;
+  if (game.selectedKind === 'node' && sel && NODES[sel]) {
+    for (const p of g.plants) {
+      if (p.nodeId !== sel) continue;
+      const el = nodeInfoEl.querySelector(`[data-poud="${p.id}"]`);
+      if (el) el.textContent = `${p.status} · ${p.output ? p.output.toFixed(1) : 0} MW · age ${p.ageYears}`;
+    }
+    const flowEl = nodeInfoEl.querySelector('[data-flow]');
+    if (flowEl && g.interconnectorFlow !== undefined) {
+      flowEl.textContent = `${g.interconnectorFlow.toFixed(1)} MW`;
+    }
+  } else if (game.selectedKind === 'line') {
+    const line = g.lines.find(l => l.id === sel);
+    if (!line) return;
+    const flowEl = nodeInfoEl.querySelector('[data-flow]');
+    if (flowEl) {
+      const flow = g.lineFlow ? g.lineFlow(line.id) : 0;
+      const ratio = line.cap > 0 ? Math.abs(flow) / line.cap : 0;
+      flowEl.textContent = `${flow.toFixed(1)} MW (${pct(ratio)})`;
+    }
+  }
+}
+
 // ---------- Node panel ----------
 function renderNodePanel() {
   const g = game.game;
   if (!g) return;
   const sel = game.selected;
+  const sig = panelSignature(g);
+  if (sig === panelSig) return;
+  panelSig = sig;
   if (!sel) {
     nodePanelTitle.textContent = 'Select a node';
     nodeInfoEl.innerHTML = '<span class="empty">Click a town, site, or line.</span>';
@@ -437,14 +541,14 @@ function renderNodePanel() {
       html += `<div class="kv"><span>Growth</span><span>+${Math.round((node.growth || 0) * 1000) / 10}%/yr</span></div>`;
     } else if (node.kind === 'interconnector') {
       html += `<p class="muted">The neighbouring region's vent. The player can trade 80 MW cap at the import/export price.</p>`;
-      html += `<div class="kv"><span>Interconnector flow</span><span>${g.interconnectorFlow ? g.interconnectorFlow.toFixed(1) : '0.0'} MW</span></div>`;
+      html += `<div class="kv"><span>Interconnector flow</span><span data-flow>${g.interconnectorFlow ? g.interconnectorFlow.toFixed(1) : '0.0'} MW</span></div>`;
     }
     // plants here
     const plants = g.plants.filter(p => p.nodeId === sel);
     if (plants.length) {
       html += `<div class="category">Plants here</div>`;
       for (const p of plants) {
-        html += `<div class="kv"><span>${p.type}</span><span>${p.status} · ${p.output ? p.output.toFixed(1) : 0} MW · age ${p.ageYears}</span></div>`;
+        html += `<div class="kv"><span>${p.type}</span><span data-poud="${p.id}">${p.status} · ${p.output ? p.output.toFixed(1) : 0} MW · age ${p.ageYears}</span></div>`;
         if (p.status === 'online' && (p.ageYears >= 22 || p.type === 'coal')) {
           const cost = Math.round(PLANT_TYPES[p.type].cost * 0.4);
           html += `<button class="build-btn" data-refurb="${p.id}" ${g.cash >= cost ? '' : 'disabled'}>Refurb ${p.type} <span class="cost">${money(cost)}</span></button>`;
@@ -494,7 +598,7 @@ function renderNodePanel() {
   nodeInfoEl.innerHTML = `<div class="node-info">
     <p><b>${escapeHtml(a.name)} → ${escapeHtml(b.name)}</b></p>
     <div class="kv"><span>Capacity</span><span>${line.cap} MW</span></div>
-    <div class="kv"><span>Flow</span><span>${flow.toFixed(1)} MW (${pct(ratio)})</span></div>
+    <div class="kv"><span>Flow</span><span data-flow>${flow.toFixed(1)} MW (${pct(ratio)})</span></div>
     <div class="kv"><span>Status</span><span>${fault ? 'faulty — out of service' : 'online'}</span></div>
     ${!fault ? `<button class="build-btn" id="repair-line">Repair line</button>` : ''}
   </div>`;
@@ -549,9 +653,11 @@ function tick() {
     if (g.result && !game._endShown) { game._endShown = true; showEndScreen(g); }
     renderTopBar();
     renderMap();
+    updateLiveMapBits();
     renderStrip();
     renderOutlook();
     renderNodePanel();
+    updateLivePanelBits();
   }
   }
   requestAnimationFrame(tick);
@@ -607,6 +713,7 @@ function newGame(seed, mode) {
   game.selected = null;
   game.selectedKind = null;
   lastEventsLen = 0;
+  mapSig = null; panelSig = null; lastOutlook = 0;
   lastYearIdx = -1;
   lastSeasonIdx = -1;
   advisorLog.length = 0;
@@ -694,6 +801,7 @@ function importSave(file) {
       const loaded = Game.load(obj);
       if (!loaded) throw new Error('invalid save');
       try { localStorage.setItem(STORE_KEY, JSON.stringify(loaded.save())); } catch (e) {}
+      mapSig = null; panelSig = null; lastOutlook = 0;
       game.game = loaded;
       game.paused = false;
       game.speed = 1;
@@ -732,6 +840,7 @@ window.addEventListener('beforeunload', saveGame);
 // Try to load an existing save, else start at start screen
 const existing = loadGame();
 if (existing) {
+  mapSig = null; panelSig = null; lastOutlook = 0;
   game.game = existing;
   game.paused = false;
   game.speed = 1;
