@@ -97,7 +97,7 @@ function renderMap() {
   // widths and flow dots are updated in place by updateLiveMapBits() instead,
   // so the DOM under the cursor never gets swapped mid-click.
   const activeEvents = g._activeEvents(g.tick);
-  const linesSig = g.lines.map(l => `${l.id}:${l.faultTicksLeft > 0 ? 1 : 0}`).join('|');
+  const linesSig = g.lines.map(l => `${l.id}:${l.faultTicksLeft > 0 ? 'f' : ((g.lineFlow ? g.lineFlow(l.id) : 0) > 1 ? 'd' : '')}`).join('|');
   const sig = [
     game.selected, game.selectedKind,
     g.plants.map(p => `${p.id}:${p.status}:${p.ageYears}`).join('|'),
@@ -146,14 +146,15 @@ function renderMap() {
     s += `<g class="line" data-line="${line.id}" style="cursor:pointer">`;
     s += `<line class="line-base" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#d8cdb8" stroke-width="${w + 3}" stroke-linecap="round"/>`;
     s += `<line class="line-fill" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="${fault ? '#c85a5a' : color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="${fault ? '4 4' : 'none'}"/>`;
-    // flow dots (static positions; per-frame updates would swap the DOM under the cursor)
+    // flow dots (base position stored in data-t; updateLiveMapBits animates
+    // cx/cy per frame in place — never rebuilds the SVG)
     if (flow > 1 && !fault) {
       const n = Math.min(4, Math.max(1, Math.round(flow / cap * 5)));
       for (let i = 1; i <= n; i++) {
         const t = i / (n + 1);
         const fx = a.x + (b.x - a.x) * t;
         const fy = a.y + (b.y - a.y) * t;
-        s += `<circle class="flow-dot" cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="3" fill="#3a3226" opacity="0.75"/>`;
+        s += `<circle class="flow-dot" data-t="${t.toFixed(3)}" cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="3" fill="#3a3226" opacity="0.75"/>`;
       }
     }
     s += `</g>`;
@@ -238,6 +239,7 @@ function updateLiveMapBits() {
   if (wmS) wmS.textContent = `${st.season.toUpperCase()} · Year ${st.year}`;
   const wmW = document.getElementById('wm-weather');
   if (wmW) wmW.textContent = `${weather.temp.toFixed(1)}°C · ${weather.wind.toFixed(1)} m/s wind · ${Math.round(weather.cloud * 100)}% cloud`;
+  const phase = (g.tick % 36) / 36 * 0.6;
   for (const line of g.lines) {
     const el = svg.querySelector(`g.line[data-line="${line.id}"]`);
     if (!el) continue;
@@ -253,6 +255,16 @@ function updateLiveMapBits() {
       const fault = line.faultTicksLeft > 0;
       fill.setAttribute('stroke-width', String(w));
       fill.setAttribute('stroke', fault ? '#c85a5a' : color);
+    }
+    // advance flow dots along the line (same offset as the original animation)
+    const a = NODES[line.a];
+    const b = NODES[line.b];
+    for (const dot of el.querySelectorAll('.flow-dot')) {
+      const baseT = parseFloat(dot.getAttribute('data-t'));
+      if (!Number.isFinite(baseT)) continue;
+      const t = (baseT + phase) % 1;
+      dot.setAttribute('cx', (a.x + (b.x - a.x) * t).toFixed(1));
+      dot.setAttribute('cy', (a.y + (b.y - a.y) * t).toFixed(1));
     }
   }
 }
