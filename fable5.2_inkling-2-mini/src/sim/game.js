@@ -114,6 +114,7 @@ export class Game {
     this._currentServed = 0;
     this._currentLost = 0;
     this.history = [];
+    this.winterUtil = []; // per-winter-year max utilization (demand/capacity)
     this.lastRepairsThisSeason = 0;
     this.lastUpkeepThisSeason = 0;
     this.repairCrewCount = 0;
@@ -646,8 +647,9 @@ export class Game {
       this._recordCash('Interest', -interest);
     }
 
-    // Score bookkeeping
-    this.score += Math.round(servedGWh * SCORE_SERVICE_PER_GWH + lostGWh * SCORE_LOST_LOAD_PER_GWH);
+    // Score bookkeeping: season net points x approval multiplier
+    const seasonPoints = servedGWh * SCORE_SERVICE_PER_GWH + lostGWh * SCORE_LOST_LOAD_PER_GWH;
+    this.score += Math.round(seasonPoints * (0.5 + this.approval / 100));
 
     // Coal refill (weekly) — 4 weeks
     this.coalStockpile = Math.min(this.coalStockpile + 4 * 0.25, 16);
@@ -989,6 +991,17 @@ export class Game {
     });
     if (this.history.length > 200) this.history.shift();
 
+    // Record per-winter-year max utilization for balance metrics (not capped)
+    if (seasonOfTick(t) === 'winter' && demandTotal > 0) {
+      const cap = this._capacityEstimate(t);
+      if (cap > 0) {
+        const util = demandTotal / cap;
+        const yearIdx = (t / TICKS_PER_YEAR) | 0;
+        const existing = this.winterUtil[yearIdx];
+        if (!existing || util > existing) this.winterUtil[yearIdx] = util;
+      }
+    }
+
     // End of charter
     if (this.tick >= TOTAL_TICKS) {
       if (!this.result) {
@@ -1305,14 +1318,18 @@ export class Game {
   }
 
   _actBuildEverything() {
-    if (!this._builtCoal2) this.addPlant('coal', 'coal'); this._builtCoal2 = true;
-    if (!this._builtGas2) this.addPlant('gas', 'gas'); this._builtGas2 = true;
-    if (!this._builtNuclear) this.addPlant('nuclear', 'gas'); this._builtNuclear = true;
-    if (!this._builtHydro) this.addPlant('hydro', 'hydro'); this._builtHydro = true;
-    if (!this._builtWind) this.addPlant('wind', 'ridge'); this._builtWind = true;
-    if (!this._builtSolar) this.addPlant('solar', 'plain'); this._builtSolar = true;
-    if (!this._builtBattery) this.addPlant('battery', 'plain'); this._builtBattery = true;
-    if (!this._builtPumped) this.addPlant('pumped', 'hydro'); this._builtPumped = true;
+    // Naive builder: one new plant every season, cycling through every type,
+    // never saving or refurbishing. Design target: runs out of credit before year 8.
+    this._buildEverythingSeason = this._buildEverythingSeason || 0;
+    if (this._buildEverythingSeason === this.tick) return true;
+    this._buildEverythingSeason = this.tick;
+    const cycle = [
+      ['coal', 'coal'], ['gas', 'gas'], ['nuclear', 'gas'], ['hydro', 'hydro'],
+      ['wind', 'ridge'], ['solar', 'plain'], ['battery', 'plain'], ['pumped', 'hydro'],
+    ];
+    const idx = (this.tick / TICKS_PER_SEASON | 0) % cycle.length;
+    const [type, nodeId] = cycle[idx];
+    this.addPlant(type, nodeId);
     return true;
   }
 
@@ -1363,7 +1380,7 @@ export class Game {
     }
     // Refurbish coal when it's getting old (age >= 22) so it stays productive past year 10
     const coalActive = this.plants.find(p => p.type === 'coal' && (p.status === 'online' || p.status === 'offline' || p.status === 'maintenance') && p.refurbishTicksLeft <= 0);
-    if (coalActive && coalActive.ageYears >= 22 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
+    if (coalActive && coalActive.ageYears >= 18 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
       if (this.refurbishPlant(coalActive.id)) this._coalRefurbished = true;
     }
     // Second routes when affordable (allows wind/solar to serve towns)
@@ -1393,6 +1410,56 @@ export class Game {
     this.setPrice(Math.max(20, this.fairPrice - 2));
     return true;
   }
+
+  
+  // Worst-case available capacity over the next `hours` ticks under forecast
+  // weather (deterministic for a given seed).
+  _worstCapacityOver(hours) {
+    let min = Infinity;
+    for (let d = 0; d <= hours; d++) {
+      const tick = this.tick + d;
+      const weather = this.forecastAt(tick);
+      let cap = 0;
+      for (const plant of this.plants) {
+        if (plant.status !== 'online') continue;
+        cap += this._capacityForPlant(plant, weather, { heatWaveActive: false, eclipseActive: false, floodActive: false, hydroFlow: 1.0 }, tick);
+      }
+      if (cap < min) min = cap;
+    }
+    return min + INTERCONNECTOR_CAPACITY;
+  }
+
+  // Forecast peak demand over the next `hours` ticks (no events applied).
+  _forecastPeakDemand(hours) {
+    let peak = 0;
+    for (let d = 0; d < hours; d++) {
+      const tick = this.tick + d;
+      const weather = this.forecastAt(tick);
+      let dsum = 0;
+      for (const c of this._consumers()) {
+        dsum += demandFactor(tick, c, weather, this.retailPrice, this.fairPrice, 1, electrificationLevelFor(yearOfTick(tick)), false, this.seed);
+      }
+      if (dsum > peak) peak = dsum;
+    }
+    return peak;
+  }
+
+  // Build the plant whose size roughly covers the capacity gap.
+  // Preference: winter-proof thermal backbones first (wind/solar collapse in
+  // winter), then storage and renewables.
+  _buildCheapestCovering(gap) {
+    const candidates = [
+      ['nuclear', 'coast'], ['coal', 'coal'], ['gas', 'gas'], ['hydro', 'hydro'],
+      ['battery', 'plain'], ['pumped', 'hydro'], ['wind', 'ridge'], ['solar', 'plain'],
+    ];
+    for (const [type, nodeId] of candidates) {
+      const def = PLANT_TYPES[type];
+      if (this.cash < def.cost + 300_000) continue;
+      if (this.addPlant(type, nodeId)) return true;
+    }
+    return false;
+  }
+
 }
 
 export const TICKS_PER_YEAR_END = TICKS_PER_YEAR * YEARS_PER_CHARTER;
