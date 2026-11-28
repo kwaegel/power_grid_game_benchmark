@@ -531,7 +531,7 @@ function tick() {
       for (let i = lastEventsLen; i < g.eventsLog.length; i++) {
         const ev = g.eventsLog[i];
         const kind = /warn|fail|short|fire|storm|trip|damage/i.test(ev.type || '') ? 'warn' : 'info';
-        say(ev.text || ev.type, kind);
+        say(ev.text || ev.severity_text || ev.type, kind);
       }
       lastEventsLen = g.eventsLog.length;
     }

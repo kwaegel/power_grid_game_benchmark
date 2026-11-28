@@ -62,14 +62,14 @@ npm run sim -- --seed 2 --action sensibleMixed   # one headless run
 | windSolarBattery: severe blackout | ✅ 8/8 (>500 blackout ticks) |
 | buildEverything: loses before year 8 | ✅ 8/8 (all lost) |
 | neverRaisePrice: cannot fund replacements | ✅ 8/8 (bankrupt/fired) |
-| sensibleMixed ≈70% win rate | ✅ 5/8 (63%) |
-| sensibleMixed: ≥1 blackout in most wins | ✅ 5/5 |
+| sensibleMixed ≈70% win rate | ✅ 6/8 (75%) |
+| sensibleMixed: ≥1 blackout in most wins | ✅ 6/6 |
 | nuclearLed can finish | ✅ 8/8 |
-| mixedThermalRenewable can finish | ✅ 6/8 |
-| hydroStorage can finish | ❌ 0/8 — winter demand out-runs renewables+storage, documented |
-| winter tightness (tightest hour within ~10%) | ❌ 0/5 winning runs — documented |
+| mixedThermalRenewable can finish | ✅ 8/8 |
+| hydroStorage can finish | ❌ 4/8 — winter demand out-runs renewables+storage, documented |
+| winter tightness (tightest hour within ~10%) | ❌ 0/6 winning runs — documented |
 
-Known failure: the hydro/storage theme cannot finish the 16-year charter under the design's
+Known failure: the hydro/storage theme finishes only part of the seeds (4/8) under the design's
 constants. The thermal/nuclear backbone is load-bearing. See `NOTES.md` for the honest
 analysis; per the design, the fix is tuning constants (not rules).
 

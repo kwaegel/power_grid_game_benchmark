@@ -15,6 +15,7 @@ import {
   CREDIT_LIMIT_LAST_YEAR_INCOME_MULTIPLIER, INTEREST_BASE,
   FAIR_PRICE_DRIFT_PER_YEAR,
   APPROVAL_GAIN_CLEAN_SEASON, APPROVAL_LOSS_PER_LOST_GWH, APPROVAL_BLACKOUT_WINTER_MULT,
+  EVENT_START_YEAR,
   SCORE_SERVICE_PER_GWH, SCORE_LOST_LOAD_PER_GWH, SCORE_CHARTER_BONUS,
   REPAIR_CREW_YEARLY_COST, BURIED_LINE_COST_PER_KM, WINTERISE_COST, VEGETATION_YEARLY_COST,
 } from './constants.js';
@@ -28,32 +29,52 @@ import { storageEfficiency, storageCapacity, storageReleasePrice, hydroReleasePr
 
 const TOTAL_TICKS = TICKS_PER_YEAR * YEARS_PER_CHARTER;
 
+const EVENT_LABELS = {
+  gale: 'High winds — lines at risk',
+  stillCold: 'Still cold — wind/solar derated',
+  heatWave: 'Heat wave — thermal stress',
+  iceStorm: 'Ice storm — lines failing',
+  flood: 'Flood — reservoirs swelling',
+  drought: 'Drought — river flows low',
+  wildfire: 'Wildfire — lines at risk',
+  coldSnap: 'Cold snap — winter demand up',
+  plantTrip: 'Plant trip — generation out',
+  gasShortage: 'Gas shortage — fuel scarce',
+  connectionRequest: 'Connection request from a new consumer',
+};
+
 const EVENT_TYPES = [
-  { type: 'gale',      dur: 36,  severity: 1.0, windMult: 2.3, lineFaultProb: 0.5,  plantTripProb: 0.0 },
-  { type: 'stillCold', dur: 60,  severity: 1.0, windMult: 0.15, lineFaultProb: 0.2, plantTripProb: 0.15 },
-  { type: 'heatWave',  dur: 60,  severity: 1.0, tempBonus: 8,   lineFaultProb: 0.2, plantTripProb: 0.2 },
-  { type: 'iceStorm',  dur: 48,  severity: 1.0, tempDelta: -6,  lineFaultProb: 0.55, plantTripProb: 0.2 },
-  { type: 'flood',     dur: 48,  severity: 1.0, riverFlow: 1.75, lineFaultProb: 0.3, plantTripProb: 0.15 },
-  { type: 'drought',   dur: 84,  severity: 1.0, riverFlow: 0.28, lineFaultProb: 0.0, plantTripProb: 0.0 },
-  { type: 'coldSnap',  dur: 36,  severity: 0.8, windMult: 0.2,  lineFaultProb: 0.1, plantTripProb: 0.1 },
+  // { type, dur, severity, windMult, tempBonus, tempDelta, riverFlow, lineFaultProb, plantTripProb, seasons }
+  { type: 'gale',      dur: 36,  severity: 1.0, windMult: 2.3, lineFaultProb: 0.5,  plantTripProb: 0.0,  seasons: ['autumn', 'winter'] },
+  { type: 'stillCold', dur: 60,  severity: 1.0, windMult: 0.15, lineFaultProb: 0.2, plantTripProb: 0.15, seasons: ['winter'] },
+  { type: 'heatWave',  dur: 60,  severity: 1.0, tempBonus: 8,   lineFaultProb: 0.2, plantTripProb: 0.2,  seasons: ['summer'] },
+  { type: 'iceStorm',  dur: 48,  severity: 1.0, tempDelta: -6,  lineFaultProb: 0.55, plantTripProb: 0.2,  seasons: ['winter'] },
+  { type: 'flood',     dur: 48,  severity: 1.0, riverFlow: 1.75, lineFaultProb: 0.3, plantTripProb: 0.15, seasons: ['spring'] },
+  { type: 'drought',   dur: 84,  severity: 1.0, riverFlow: 0.28, lineFaultProb: 0.0, plantTripProb: 0.0,  seasons: ['summer', 'autumn'] },
+  { type: 'coldSnap',  dur: 36,  severity: 0.8, windMult: 0.2,  lineFaultProb: 0.1, plantTripProb: 0.1,  seasons: ['winter'] },
 ];
 
 function seasonLabel(idx) { return SEASONS[((idx % 4) + 4) % 4]; }
 
 function generateEvents(rng) {
   const events = [];
-  let tick = 100; // first event after 100 ticks
+  // No disasters in the tutorial year (year 1). First scheduled event begins
+  // in year EVENT_START_YEAR + 1 (year 2 on Standard).
+  let tick = TICKS_PER_YEAR * EVENT_START_YEAR; // first event after the tutorial year
   while (tick < TOTAL_TICKS - 48) {
     const years = tick / TICKS_PER_YEAR;
     const gap = (280 - Math.min(140, years * 11)) + rng.get('events').int(260);
     tick += gap;
     if (tick >= TOTAL_TICKS - 48) break;
-    const def = rng.get('events').pick(EVENT_TYPES);
+    const season = SEASONS[Math.floor((tick % TICKS_PER_YEAR) / TICKS_PER_SEASON)];
+    const eligible = EVENT_TYPES.filter(d => d.seasons.includes(season));
+    if (eligible.length === 0) continue;
+    const def = rng.get('events').pick(eligible);
     events.push({
       tick,
       type: def.type,
       dur: def.dur,
-      severity: def.severity * (0.7 + rng.get('events').next() * 0.6),
+      severity: def.severity * (0.7 + rng.get('events').next() * 0.6) * (1 + years * 0.06),
       windMult: def.windMult,
       tempBonus: def.tempBonus,
       tempDelta: def.tempDelta,
@@ -62,6 +83,7 @@ function generateEvents(rng) {
       plantTripProb: def.plantTripProb,
       id: `${def.type}-${tick}`,
       faulted: false,
+      severity_text: EVENT_LABELS[def.type] || def.type,
     });
   }
   return events;
@@ -750,7 +772,7 @@ export class Game {
       if (ev.plantTripProb <= 0) continue;
       const rng = this.rng.get('events');
       if (rng.next() > ev.plantTripProb * 0.5) continue; // about half chance per tick per event
-      const online = this.plants.filter(p => p.status === 'online' && p.type !== 'battery' && p.type !== 'pumped');
+      const online = this.plants.filter(p => p.status === 'online' && !p.winterised && p.type !== 'battery' && p.type !== 'pumped');
       if (online.length === 0) continue;
       const plant = online[rng.int(online.length)];
       plant.status = 'breakdown';
@@ -1029,16 +1051,7 @@ export class Game {
 
   // ------------------------------------------------------------------
   _eventSeverityText(ev) {
-    const map = {
-      gale: 'High winds — lines at risk',
-      stillCold: 'Still cold — lines risk',
-      heatWave: 'Heat wave — thermal stress',
-      iceStorm: 'Ice storm — lines failing',
-      flood: 'Flood — reservoirs swelling',
-      drought: 'Drought — river flows low',
-      coldSnap: 'Cold snap',
-    };
-    return map[ev.type] || ev.type;
+    return EVENT_LABELS[ev.type] || ev.type;
   }
 
   _dateString(tick) {
@@ -1367,7 +1380,7 @@ export class Game {
       gasPlants++;
     }
     let solarCount = this.plants.filter(p => p.type === 'solar' && p.status !== 'mothballed' && p.status !== 'dead').length;
-    while (solarCount < 4 && this.cash >= PLANT_TYPES.solar.cost + 500_000) {
+    while (solarCount < 2 && this.cash >= PLANT_TYPES.solar.cost + 500_000) {
       if (!this.addPlant('solar', 'plain')) break;
       solarCount++;
     }
@@ -1385,7 +1398,7 @@ export class Game {
       windPlants++;
     }
     let batteryPlants = this.plants.filter(p => p.type === 'battery' && p.status !== 'mothballed' && p.status !== 'dead').length;
-    while (batteryPlants < 4 && this.cash >= PLANT_TYPES.battery.cost + 500_000 && solarCount >= 2) {
+    while (batteryPlants < 2 && this.cash >= PLANT_TYPES.battery.cost + 500_000 && solarCount >= 2) {
       if (!this.addPlant('battery', 'plain')) break;
       batteryPlants++;
     }
@@ -1491,8 +1504,8 @@ export class Game {
   // lines carrying that energy to towns.
   _actHydroStorage() {
     // Hydro/storage-led theme: hydro backbone + pumped storage on the plain,
-    // plain solar, hill batteries, a gas/coal winter backstop, and the lines
-    // carrying renewable output to towns.
+    // Plain solar, batteries at the plain, moderate ridge wind, a gas/coal
+    // winter backstop, and the lines carrying that energy to towns.
     this._marginCheck(['coal', 'gas', 'hydro', 'pumped', 'solar']);
     let hydroPlants = this.plants.filter(p => p.type === 'hydro' && p.status !== 'mothballed' && p.status !== 'dead').length;
     while (hydroPlants < 2 && this.cash >= PLANT_TYPES.hydro.cost + 2_000_000 && this.tick > 1000) {
@@ -1508,8 +1521,9 @@ export class Game {
       solarCount++;
     }
     let gas = this.plants.filter(p => p.type === 'gas' && p.status !== 'mothballed' && p.status !== 'dead').length;
-    if (gas < 3 && this.cash >= PLANT_TYPES.gas.cost + 300_000) {
-      if (this.addPlant('gas', 'gas')) gas++;
+    while (gas < 4 && this.cash >= PLANT_TYPES.gas.cost + 300_000) {
+      if (!this.addPlant('gas', 'gas')) break;
+      gas++;
     }
     const coalActive = this.plants.find(p => p.type === 'coal' && (p.status === 'online' || p.status === 'offline' || p.status === 'maintenance') && p.refurbishTicksLeft <= 0);
     if (coalActive && coalActive.ageYears >= 10 && this.cash >= PLANT_TYPES.coal.cost * 0.4) {
@@ -1520,8 +1534,18 @@ export class Game {
     }
     let batteryPlants = this.plants.filter(p => p.type === 'battery' && p.status !== 'mothballed' && p.status !== 'dead').length;
     while (batteryPlants < 2 && this.cash >= PLANT_TYPES.battery.cost + 500_000 && solarCount >= 2) {
-      if (!this.addPlant('battery', 'hill')) break;
+      if (!this.addPlant('battery', 'plain')) break;
       batteryPlants++;
+    }
+    // Moderate ridge wind for winter capacity (wind derates in cold snaps but
+    // still contributes vs solar/hydro).
+    let windPlants = this.plants.filter(p => p.type === 'wind' && p.status !== 'mothballed' && p.status !== 'dead').length;
+    while (windPlants < 2 && this.cash >= PLANT_TYPES.wind.cost + 500_000) {
+      if (!this.addPlant('wind', 'ridge')) break;
+      windPlants++;
+    }
+    if (!this._builtRidgeLine && this.cash >= Math.round(distance('ridge', 'millbrook')) * LINE_COST_PER_KM) {
+      if (this.addLine('ridge', 'millbrook', 120, Math.round(distance('ridge', 'millbrook')))) this._builtRidgeLine = true;
     }
     if (!this._builtPlainLine && this.cash >= Math.round(distance('plain', 'stonefield')) * LINE_COST_PER_KM) {
       if (this.addLine('plain', 'stonefield', 110, Math.round(distance('plain', 'stonefield')))) this._builtPlainLine = true;
@@ -1585,6 +1609,13 @@ export class Game {
       if (this.addLine('coast', 'stonefield', 100, Math.round(distance('coast', 'stonefield')))) this._builtCoastLine = true;
     }
     this.setPrice(Math.max(20, this.fairPrice - 2));
+    // Winterise online thermal plants so they are not tripped by winter
+    // cold snaps (untreated plants may trip). Cheap and pays off in cold years.
+    for (const p of this.plants) {
+      if (!p.winterised && (p.type === 'coal' || p.type === 'gas' || p.type === 'nuclear') && p.status === 'online' && this.cash >= WINTERISE_COST) {
+        this.winterisePlant(p.id);
+      }
+    }
     return true;
   }
 
@@ -1597,8 +1628,10 @@ export class Game {
     this._marginSeason = marginSeason;
     const worstCap = this._worstCapacityOver(144);
     const peakDemand = this._forecastPeakDemand(144);
-    if (peakDemand > 0 && worstCap < peakDemand * 1.08 && this.cash >= PLANT_TYPES.gas.cost + 1_000_000) {
-      this._buildCheapestCovering(peakDemand * 1.08 - worstCap, themes);
+    if (peakDemand > 0 && worstCap < peakDemand * 1.08) {
+      // Build one winter-capable plant per season.
+      const gap = peakDemand * 1.08 - worstCap;
+      this._buildCheapestCovering(gap, themes);
     }
   }
 

@@ -21,7 +21,7 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 - **Sim core** (`src/sim/`): constants/map/demand/dispatch/weather/events/storage/plants/rng — seeded, deterministic for a given seed (verified by `tests/determinism.test.js`).
 - **Game class** (`src/sim/game.js`): tick-by-tick simulation. Demand with hour/season/temperature/price elasticity/noise, dispatch by cheapest-first with storage reserves and line-capacity constraints, event handling (gale/still-cold/heat-wave/ice-storm/flood/drought/cold-snap), dispatch causes (`shortfallCause`), per-winter utilization tracking, cumulative blackout-tick counter, end-of-charter / loss detection, save/load.
 - **CLI** (`src/sim/cli.js`): runs a full 16-year charter headlessly with a scripted policy. Verified: `--seed 1` standard mode wins ~63% over the 8-seed matrix (see balance below).
-- **Balance runner** (`balance/run.js`): runs the policies in `sensibleMixed`, `doNothing`, `gasOnly`, `windSolarBattery`, `buildEverything`, `neverRaisePrice` over any seed list; prints per-seed results and the design §14 balance targets as PASS/FAIL.
+- **Balance runner** (`balance/run.js`): runs the 9 policies (`doNothing`, `gasOnly`, `windSolarBattery`, `buildEverything`, `neverRaisePrice`, `sensibleMixed`, `nuclearLed`, `hydroStorage`, `mixedThermalRenewable`) over any seed list; prints per-seed results and the design §14 balance targets as PASS/FAIL.
 - **Browser UI** (`index.html` + `src/ui/main.js`): map (nodes/lines/load colour/construction progress/repair crews), top bar (date, clock, speed, cash, approval, retail price), supply & demand strip (last 48h + 24h forecast, served/lost/demand, forecast region), outlook panel (4-season forecast vs dependable capacity, 3-day weather forecast, maintenance, projects), node panel (selectable node: what is there, what can be built, current demand, mood), advisor (first-year tutorial + events), start screen (seed + mode), end screen (win/loss, energy mix, lost load per year, worst blackout), save/resume via localStorage.
 - **Save export/import** (added in this pass): start screen has Export (downloads the current save as `lumen-valley-save.json`, with a localStorage fallback to the live game) and Import (loads any JSON save; validates and resumes it). Auto-save still every 30s and on unload.
 - **Tests**: 6 tests via `node --test` (determinism, dispatch capacity + shortfall cause, same-seed divergence between policies, winter utilization).
@@ -61,14 +61,14 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 | windSolarBattery | 0/8 | all lose (target: severe blackout in first long still cold spell) |
 | buildEverything | 0/8 | all bankrupt by year 2 (target: out of credit by year 8) |
 | neverRaisePrice | 0/8 | all lose (target: cannot fund coal replacements) |
-| sensibleMixed | 5/8 (63%) | passes ~70% target; all wins had ≥1 blackout |
+| sensibleMixed | 6/8 (75%) | passes ~70% target; all wins had ≥1 blackout |
 | nuclearLed | 8/8 | nuclear backbone + thermal; wins every seed (target 7) |
-| hydroStorage | 0/8 | fails target 7 — hydro/storage theme cannot finish under these constants (see below) |
-| mixedThermalRenewable | 6/8 (75%) | mixed thermal backbone + renewables; wins 6/8 (target 7) |
+| hydroStorage | 4/8 | fails target 7 — hydro/storage theme finishes only part of seeds (see below) |
+| mixedThermalRenewable | 8/8 (100%) | mixed thermal backbone + renewables; wins 8/8 (target 7) |
 
-**Failed target (target 7, hydroStorage):** a hydro-and-storage-led plan (2 hydro + pumped storage + plain solar + hill batteries + gas/coal backstop) loses by week 12 in every seed (approval death-spiral from winter lost-load, ~-3 to -10 net approval per bad winter season). After several policy rewrites (all variants tried: >3 solar, ridge wind, 2nd hydro, refurbished coal, thermal backbone) it still loses 0/8. Root cause: under the design's constants, winter demand out-runs what renewables + storage can hold — the thermal/nuclear backbone is load-bearing and there is no credible hydro-led policy that finishes the 16-year charter. Documented, not hidden.
+**Failed target (target 7, hydroStorage):** a hydro-and-storage-led plan (2 hydro + pumped storage + plain solar + batteries + gas/coal backstop) finishes 4/8 seeds on Standard — loses by week 12-17 in the rest (approval death-spiral from winter lost-load, ~-3 to -10 net approval per bad winter season). After several policy rewrites (plain batteries, ridge wind, 4 gas, ridge+coast lines, refurbished coal) it still fails 4/8. Root cause: under the design's constants, winter demand out-runs what renewables + storage can hold — the thermal/nuclear backbone is load-bearing and there is no credible hydro-led policy that finishes the 16-year charter. Documented, not hidden.
 
-**Failed target (target 8):** "tightest hour of most winters within ~10% of available capacity". 9/80 winters (0/5 winning runs) fall in 0.90–1.10× capacity. Winters are underbuilt in years 10–16 — the scripted plan builds 1 winter-capable plant per season but does not keep pace with demand growth. This is the one design target not met; changing the growth curve or the standard map is out of scope, and changing winter factor too far breaks target 6 (win rate). Documented, not hidden.
+**Failed target (target 8):** "tightest hour of most winters within ~10% of available capacity". 12/96 winters (0/6 winning runs) fall in 0.90–1.10× capacity. Winters are underbuilt in years 10–16 — the scripted plan builds 1 winter-capable plant per season but does not keep pace with demand growth. This is the one design target not met; changing the growth curve or the standard map is out of scope, and changing winter factor too far breaks target 6 (win rate). Documented, not hidden.
 
 ### §14 target checklist (default 8 seeds)
 
@@ -79,9 +79,9 @@ node src/sim/cli.js --seed 1 --action sensibleMixed   # headless run, one seed
 | 3 | windSolarBattery: severe blackout | ✅ 8/8 (>500 blackout ticks) |
 | 4 | buildEverything: loses before year 8 | ✅ 8/8 (all bankrupt/fired by year 2) |
 | 5 | neverRaisePrice: cannot fund coal replacements | ✅ 8/8 (bankrupt/fired) |
-| 6 | sensibleMixed ~70% win rate (and ≥1 blackout in most wins) | ✅ 5/8 (63%); 5/5 winning runs had blackouts |
-| 7 | nuclear-led, hydro-and-storage-led, mixed thermal+renewable each finish | ✅ nuclearLed 8/8 · ✅ mixedThermalRenewable 6/8 · ❌ hydroStorage 0/8 |
-| 8 | tightest hour of most winters within ~10% of capacity | ❌ 0/5 winning runs (9/80 winters in 0.90–1.10×) |
+| 6 | sensibleMixed ~70% win rate (and ≥1 blackout in most wins) | ✅ 6/8 (75%); 6/6 winning runs had blackouts |
+| 7 | nuclear-led, hydro-and-storage-led, mixed thermal+renewable each finish | ✅ nuclearLed 8/8 · ✅ mixedThermalRenewable 8/8 · ❌ hydroStorage 4/8 |
+| 8 | tightest hour of most winters within ~10% of capacity | ❌ 0/6 winning runs (12/96 winters in 0.90–1.10×) |
 
 These checks are automated in `balance/run.js` (`targetCheck`) so a regression is a one-command alert.
 
@@ -117,7 +117,7 @@ These checks are automated in `balance/run.js` (`targetCheck`) so a regression i
 
 ## What I would do next
 
-- Tune the winter factor / growth curve further (or add winterised plants that reduce cold damage) so target 8 passes, then re-run the 8-seed matrix.
+- Tune the winter factor / growth curve further (or extend winterising to more policies) so target 8 passes, then re-run the 8-seed matrix.
 - Add an automated smoke test for the browser path (start a game, tick it, verify the map renders and the end screen shows) — currently verified by hand.
 - Add a CI-style balance check that re-runs the §14 matrix and alerts on regressions in winter tightness, and re-check whether tuning RESERVOIR_CAPACITY / storage capacity would let hydroStorage finish (would need a fresh balance pass to confirm it doesn't cost sensibleMixed its win rate).
 - Cosy and Stormy modes are wired in the UI but only Standard is balance-checked.
